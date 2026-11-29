@@ -1,6 +1,6 @@
 /**
  * "Performed by" holds a crew of 1–4 technicians joined with " / ", e.g.
- * "Johny Austria / Joseph Cristal Jr / Chris Neri". These helpers turn that
+ * "Johnny Austria / Joseph Cristal Jr / Chris Neri". These helpers turn that
  * string into names, team keys and the counts shown on the Performance page.
  */
 import { INDIVIDUALS, MAX_CREW, NAME_ALIASES, TEAM_GROUPS } from "@/config/options";
@@ -32,7 +32,7 @@ export function displayName(name: string): string {
   return INDIVIDUALS.find((n) => n.toLowerCase() === key) ?? name.trim().replace(/\s+/g, " ");
 }
 
-/** "Johny Austria / Joseph Cristal" → ["Johny Austria", "Joseph Cristal Jr"] (deduplicated, order kept). */
+/** "Johnny Austria / Joseph Cristal" → ["Johnny Austria", "Joseph Cristal Jr"] (deduplicated, order kept). */
 export function splitCrew(performedBy: string | null | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -50,7 +50,7 @@ export function joinCrew(names: string[]): string {
   return names.slice(0, MAX_CREW).join(" / ");
 }
 
-/** Order-independent key for a crew of 2+ people, e.g. "chris neri|johny austria|joseph cristal jr". */
+/** Order-independent key for a crew of 2+ people, e.g. "chris neri|johnny austria|joseph cristal jr". */
 export function groupKey(performedBy: string | null | undefined): string | null {
   const crew = splitCrew(performedBy);
   if (crew.length < 2) return null;
