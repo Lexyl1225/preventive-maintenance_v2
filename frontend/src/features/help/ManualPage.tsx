@@ -179,6 +179,7 @@ const CHAPTERS: ChapterDef[] = [
         ["Delete records, view deleted items and restore them", <No />, <Yes />],
         ["Permanently delete files from the trash", <No />, <Yes />],
         ["Manage users and read the audit log", <No />, <Yes />],
+        ["Create and revoke API keys", <No />, <Yes />],
       ]} />
       <Callout kind="note">Archived and deleted records are never lost silently. Every archive, unarchive, delete and restore is recorded in the <b>Audit Log</b> with who did it and when.</Callout>
     </>,
@@ -493,6 +494,14 @@ const CHAPTERS: ChapterDef[] = [
       <Callout kind="note">Change a role with the dropdown in the user's row. You can't change your own role or deactivate yourself, so the system always keeps an administrator.</Callout>
       <H3>Audit log</H3>
       <P><b>Audit Log</b> lists sign-ins, failed sign-ins, and every create, update, delete, restore, archive and sharing change, newest first, with the user and IP address. Bills of Materials add their own entries: created, finalized, e-mailed (or <i>e-mail failed</i>) and each time a store downloads the PDF. Filter by area (Authentication, User management, PM records, Load balancing and so on) to investigate a question such as <i>"who deleted this record?"</i>.</P>
+      <H3>API keys</H3>
+      <P><b>API Keys</b> lets another system, such as a reporting tool or a custom app, read or update data through the API without anyone signing in. Click <Ui>Create key</Ui>, give it a name, choose its access and when it expires. The full key is shown <b>only once</b>, so copy it straight away and store it somewhere safe.</P>
+      <RefTable head={["Access", "What the key can do"]} rows={[
+        ["Read only", "View records, download files and PDFs"],
+        ["Read & write", "Also create and edit records and upload files"],
+        ["Full admin", "Everything an administrator can do, including deletes and user management"],
+      ]} />
+      <Callout kind="note">A key acts as the administrator who created it. <Ui>Revoke</Ui> stops it working immediately, and it also stops if it expires or its owner is deactivated. Developers can find the full API reference at <b>/api/docs</b>.</Callout>
     </>,
   },
   {

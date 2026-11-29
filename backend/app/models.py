@@ -1,7 +1,7 @@
 """ORM models — the single source of truth for users and maintenance data."""
 
 import uuid as uuid_lib
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 from sqlalchemy import (
@@ -55,9 +55,14 @@ class User(TimestampMixin, Base):
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
 
+    # Set per request when an API key without the `admin` scope authenticates as this user,
+    # so every `is_admin` check (guards and inline visibility rules alike) treats it as a regular user.
+    # Not a column: it lives only on this session's instance.
+    api_key_restricted = False
+
     @property
     def is_admin(self) -> bool:
-        return self.role == ROLE_ADMIN
+        return self.role == ROLE_ADMIN and not self.api_key_restricted
 
     @property
     def has_password(self) -> bool:
@@ -99,6 +104,55 @@ class AuthToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     user: Mapped[User] = relationship()
+
+
+API_KEY_READ = "read"
+API_KEY_WRITE = "write"
+API_KEY_ADMIN = "admin"
+API_KEY_SCOPES = (API_KEY_READ, API_KEY_WRITE, API_KEY_ADMIN)
+
+
+class ApiKey(Base):
+    """Long-lived credential for external integrations. Only the SHA-256 hash is stored.
+
+    A key acts as the user who created it, narrowed by its scope:
+    `read` (GET only) · `write` (create & edit, no admin actions) · `admin` (everything the owner can do).
+    """
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # First characters of the key (e.g. "epm_3fK9xQ") and the last four, for recognising a key in the UI.
+    prefix: Mapped[str] = mapped_column(String(16))
+    last_four: Mapped[str] = mapped_column(String(4))
+    scope: Mapped[str] = mapped_column(String(10), default=API_KEY_READ, server_default=API_KEY_READ)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_used_ip: Mapped[str | None] = mapped_column(String(45))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revoked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id], lazy="joined")
+
+    @property
+    def owner_name(self) -> str | None:
+        return (self.user.full_name or self.user.email) if self.user else None
+
+    @property
+    def masked_key(self) -> str:
+        return f"{self.prefix}{'•' * 8}{self.last_four}"
+
+    @property
+    def status(self) -> str:
+        if self.revoked_at:
+            return "revoked"
+        if self.expires_at and self.expires_at <= datetime.now(UTC).replace(tzinfo=None):
+            return "expired"
+        return "active"
 
 
 class AuditLog(Base):

@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, BookOpen, ClipboardCheck, Gauge, Images, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Store, Sun,
+  Activity, BarChart3, BookOpen, ClipboardCheck, Gauge, Images, KeyRound, LayoutDashboard, LogOut, Menu, Moon, ScrollText, Store, Sun,
   UserCog, Users, Wrench, X, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -34,6 +34,7 @@ const NAV: Array<{ heading: string; items: NavItem[]; admin?: boolean }> = [
   { heading: "Administration", admin: true, items: [
     { to: "/admin/users", label: "Users", icon: Users },
     { to: "/admin/audit", label: "Audit Log", icon: ScrollText },
+    { to: "/admin/api-keys", label: "API Keys", icon: KeyRound },
   ] },
 ];
 

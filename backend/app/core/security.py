@@ -1,4 +1,4 @@
-"""Password hashing (Argon2id), JWT access tokens and opaque one-time tokens."""
+"""Password hashing (Argon2id), JWT access tokens, opaque one-time tokens and API keys."""
 
 import hashlib
 import secrets
@@ -74,3 +74,16 @@ def new_opaque_token() -> tuple[str, str]:
 
 def hash_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+API_KEY_PREFIX = "epm_"
+
+
+def new_api_key() -> tuple[str, str]:
+    """Return (raw_key, sha256_hex). The raw key is shown to the admin once; only the hash is stored.
+
+    Keys carry 256 bits of randomness, so a fast hash is safe here (unlike passwords)
+    and lets every request look a key up by its hash.
+    """
+    raw = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    return raw, hash_token(raw)

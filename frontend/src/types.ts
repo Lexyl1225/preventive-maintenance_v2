@@ -333,3 +333,22 @@ export interface AuditEntry {
   userEmail: string | null;
   userName: string | null;
 }
+
+export type ApiKeyScope = "read" | "write" | "admin";
+export interface ApiKey {
+  id: number;
+  name: string;
+  maskedKey: string;
+  scope: ApiKeyScope;
+  status: "active" | "revoked" | "expired";
+  ownerName: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  lastUsedIp: string | null;
+  revokedAt: string | null;
+}
+/** Returned once, at creation: the only time the full key is available. */
+export interface CreatedApiKey extends ApiKey {
+  key: string;
+}

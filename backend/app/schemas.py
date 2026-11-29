@@ -117,10 +117,27 @@ class Message(CamelModel):
     message: str
 
 
+class ErrorBody(BaseModel):
+    code: str = Field(description="Stable, machine-readable error code, e.g. `not_found`, `validation_error`.")
+    message: str = Field(description="Human-readable explanation, safe to show to end users.")
+    details: Any = Field(None, description="Extra context: per-field errors for `validation_error`, "
+                                           "`{retryAfter}` seconds for `rate_limited`.")
+
+
+class ErrorOut(BaseModel):
+    """Every error response uses this envelope."""
+
+    error: ErrorBody
+
+
 # ───────────────────────────── Auth & users ─────────────────────────────
 
 
 class LoginIn(InModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"email": "tech@example.com", "password": "correct-horse-battery", "remember": False},
+    ]})
+
     email: EmailStr
     password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
     remember: bool = False
@@ -180,6 +197,10 @@ class ProfileUpdateIn(InModel):
 
 
 class UserCreateIn(InModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"email": "new.tech@example.com", "fullName": "New Technician", "role": "user"},
+    ]})
+
     email: EmailStr
     full_name: Annotated[str, StringConstraints(min_length=1, max_length=255)]
     role: Literal["admin", "user"] = "user"
@@ -212,6 +233,42 @@ class AuditOut(CamelModel):
     user_name: str | None = None
 
 
+# ───────────────────────────── API keys ─────────────────────────────
+
+ApiKeyScope = Literal["read", "write", "admin"]
+
+
+class ApiKeyCreateIn(InModel):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=100)] = Field(
+        description="A label to recognise the key by, e.g. the integration that uses it.")
+    scope: ApiKeyScope = Field("read", description="`read`: GET requests only. `write`: also create and edit "
+                                                   "records. `admin`: everything your account can do.")
+    expires_in_days: Annotated[int, Field(ge=1, le=3650)] | None = Field(
+        None, description="Days until the key stops working. Omit or null for a key that never expires.")
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"name": "Reporting dashboard", "scope": "read", "expiresInDays": 365},
+    ]})
+
+
+class ApiKeyOut(CamelModel):
+    id: int
+    name: str
+    masked_key: str = Field(description="The key with its middle hidden, e.g. `epm_3fK9xQ••••••••a1B2`.")
+    scope: str
+    status: Literal["active", "revoked", "expired"]
+    owner_name: str | None = Field(None, description="The user the key acts as.")
+    created_at: datetime
+    expires_at: datetime | None
+    last_used_at: datetime | None
+    last_used_ip: str | None
+    revoked_at: datetime | None
+
+
+class ApiKeyCreatedOut(ApiKeyOut):
+    key: str = Field(description="The full API key. It is shown only once; store it securely.")
+
+
 # ───────────────────────────── Shared record output ─────────────────────────────
 
 
@@ -227,6 +284,13 @@ class RecordMeta(CamelModel):
 
 
 class MaintenanceIn(InModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "branchCode": "BR-0142", "branchName": "Main Street", "location": "Electrical room",
+        "equipment": "Main distribution panel", "task": "Thermal scan and torque check of busbar connections",
+        "status": "Completed", "performedBy": "J. Santos", "verifiedBy": "M. Reyes",
+        "performedOn": "2026-11-20", "nextDue": "2027-05-20", "notes": "No hot spots found.",
+    }]})
+
     branch_code: S(100) = None
     branch_name: S(255) = None
     location: S(255) = None
@@ -265,6 +329,10 @@ class MaintenanceOut(ArchivedMeta):
 
 class ArchiveIn(InModel):
     """Archive by explicit ids, or every active record dated before a cutoff date."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [
+        {"before": "2026-01-01", "reason": "Year-end close-out", "dryRun": True},
+    ]})
 
     ids: Annotated[list[int], Field(min_length=1, max_length=500)] | None = None
     before: OptDate = None
@@ -745,6 +813,8 @@ class UploadAssociateIn(InModel):
 
 
 class IdsIn(InModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"ids": [12, 13, 14]}]})
+
     ids: Annotated[list[int], Field(min_length=1, max_length=500)]
 
 

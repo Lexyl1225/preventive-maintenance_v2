@@ -9,7 +9,7 @@ from app.schemas import AuditOut, InviteOut, Page, UserCreateIn, UserOut, UserUp
 from app.services import auth as auth_service
 from app.services.audit import audit
 
-router = APIRouter(tags=["users"])
+router = APIRouter()
 
 
 def _get(db, user_id: int) -> User:
@@ -23,7 +23,8 @@ def _active_admin_count(db) -> int:
     return db.scalar(select(func.count()).select_from(User).where(User.role == ROLE_ADMIN, User.is_active.is_(True)))
 
 
-@router.get("/users", response_model=Page[UserOut])
+@router.get("/users", tags=["users"], response_model=Page[UserOut], summary="List users",
+            description="**Admin only.** `q` searches name and e-mail.")
 def list_users(
     admin: AdminUser, db: DB,
     q: str | None = Query(None, max_length=100),
@@ -38,9 +39,9 @@ def list_users(
     return Page(items=[UserOut.model_validate(u) for u in rows], total=total, page=page, page_size=page_size)
 
 
-@router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post("/users", tags=["users"], response_model=UserOut, status_code=status.HTTP_201_CREATED, summary="Create a user")
 def create_user(body: UserCreateIn, admin: AdminUser, request: Request, db: DB):
-    """Create a user. Without a password, follow up with POST /users/{id}/invite."""
+    """**Admin only.** Without a password, follow up with `POST /users/{id}/invite`."""
     email = auth_service.normalize_email(body.email)
     if auth_service.get_user_by_email(db, email):
         raise Conflict("A user with this e-mail already exists.", code="email_taken")
@@ -55,7 +56,9 @@ def create_user(body: UserCreateIn, admin: AdminUser, request: Request, db: DB):
     return user
 
 
-@router.patch("/users/{user_id}", response_model=UserOut)
+@router.patch("/users/{user_id}", tags=["users"], response_model=UserOut, summary="Update a user",
+              description="**Admin only.** Change name, role or active state. Deactivating signs the user out "
+                          "everywhere and disables their API keys. The last active admin can't be demoted.")
 def update_user(user_id: int, body: UserUpdateIn, admin: AdminUser, request: Request, db: DB):
     user = _get(db, user_id)
     changes = body.model_dump(exclude_unset=True, exclude_none=True)
@@ -73,8 +76,10 @@ def update_user(user_id: int, body: UserUpdateIn, admin: AdminUser, request: Req
     return user
 
 
-@router.post("/users/{user_id}/invite", response_model=InviteOut,
-             summary="E-mail a set-password link (works for new users and password resets by an admin)")
+@router.post("/users/{user_id}/invite", tags=["users"], response_model=InviteOut,
+             summary="Send a set-password link",
+             description="**Admin only.** Works for new users and admin-initiated resets. If e-mail isn't "
+                         "configured the link is returned so it can be shared manually.")
 def send_invite(user_id: int, admin: AdminUser, request: Request, db: DB):
     user = _get(db, user_id)
     if not user.is_active:
@@ -91,7 +96,8 @@ def send_invite(user_id: int, admin: AdminUser, request: Request, db: DB):
     )
 
 
-@router.get("/audit", response_model=Page[AuditOut], tags=["audit"])
+@router.get("/audit", response_model=Page[AuditOut], tags=["audit"], summary="Audit log",
+            description="**Admin only.** Newest first. `action` matches a prefix, e.g. `auth` or `api_key`.")
 def list_audit(
     admin: AdminUser, db: DB,
     action: str | None = Query(None, max_length=64),

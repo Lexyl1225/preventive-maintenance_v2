@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     # Cookies are marked Secure in production (HTTPS). Override if needed.
     cookie_secure: bool | None = None
     cookie_domain: str | None = None
+    # Requests per minute allowed for each API key (in-process limit, like the auth limiter).
+    api_key_rate_limit: int = 600
+
+    # Interactive API docs at /api/docs (and /api/openapi.json). Default: on, except in production.
+    api_docs: bool | None = None
 
     # ── SMTP (password reset / invite e-mails) ───────────────────────────
     smtp_host: str = ""
@@ -102,6 +107,10 @@ class Settings(BaseSettings):
     @property
     def secure_cookies(self) -> bool:
         return self.is_production if self.cookie_secure is None else self.cookie_secure
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return not self.is_production if self.api_docs is None else self.api_docs
 
     @property
     def smtp_enabled(self) -> bool:

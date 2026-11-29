@@ -92,6 +92,7 @@ const router = createBrowserRouter([
           { path: "help", lazy: page(() => import("@/features/help/ManualPage"), "ManualPage") },
           { path: "admin/users", lazy: page(adminPages, "UsersPage", true) },
           { path: "admin/audit", lazy: page(adminPages, "AuditPage", true) },
+          { path: "admin/api-keys", lazy: page(() => import("@/features/admin/ApiKeysPage"), "ApiKeysPage", true) },
           { path: "*", element: <NotFound /> },
         ],
       },

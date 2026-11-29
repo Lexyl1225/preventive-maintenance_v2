@@ -82,12 +82,14 @@ def _check_record(db, record_id: int | None) -> None:
                        code="archived", status_code=409)
 
 
-@router.get("/limits", response_model=UploadLimitsOut)
+@router.get("/limits", response_model=UploadLimitsOut, summary="Upload size and type limits")
 def limits(user: CurrentUser):
     return UploadLimitsOut(max_bytes=get_settings().max_upload_bytes, allowed_extensions=sorted(ALLOWED))
 
 
-@router.get("", response_model=Page[UploadOut])
+@router.get("", response_model=Page[UploadOut], summary="List uploads",
+            description="Newest first. Filter by `recordId`, `kind` (`image` or `video`), or search file name and "
+                        "record details with `q`. `deleted=true` lists the trash.")
 def list_uploads(
     user: CurrentUser, db: DB,
     deleted: bool = False,
@@ -114,7 +116,9 @@ def list_uploads(
     return Page(items=[UploadOut.model_validate(r) for r in rows], total=total, page=page, page_size=page_size)
 
 
-@router.post("", response_model=UploadOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=UploadOut, status_code=status.HTTP_201_CREATED, summary="Upload a photo or video",
+             description="`multipart/form-data` with `file` and an optional `recordId`. The file contents must match "
+                         "its extension; see `GET /uploads/limits` for allowed types and the size limit.")
 async def upload_file(
     request: Request, user: CurrentUser, db: DB,
     file: UploadFile = File(...),
@@ -159,7 +163,9 @@ async def upload_file(
     return row
 
 
-@router.get("/{upload_id}/file", response_class=FileResponse, summary="Download / stream the file (auth required)")
+@router.get("/{upload_id}/file", response_class=FileResponse, summary="Download or stream a file",
+            description="Served inline unless `download=true`. Supports HTTP Range requests for video seeking.",
+            responses={200: {"content": {"image/*": {}, "video/*": {}}, "description": "The file."}})
 def get_file(upload_id: int, user: CurrentUser, db: DB, download: bool = False):
     u = _get(db, upload_id)
     if u.deleted_at is not None and not user.is_admin:
@@ -174,7 +180,7 @@ def get_file(upload_id: int, user: CurrentUser, db: DB, download: bool = False):
     )
 
 
-@router.patch("/{upload_id}", response_model=UploadOut, summary="Attach to / detach from a maintenance record")
+@router.patch("/{upload_id}", response_model=UploadOut, summary="Attach to or detach from a record", description="Set `recordId` to null to detach.")
 def associate(upload_id: int, body: UploadAssociateIn, user: CurrentUser, request: Request, db: DB):
     u = _get(db, upload_id)
     _check_record(db, body.record_id)
@@ -186,7 +192,7 @@ def associate(upload_id: int, body: UploadAssociateIn, user: CurrentUser, reques
     return u
 
 
-@router.delete("/{upload_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Move to trash")
+@router.delete("/{upload_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Move an upload to the trash")
 def trash(upload_id: int, user: CurrentUser, request: Request, db: DB):
     u = _get(db, upload_id)
     if u.deleted_at is None:
@@ -209,7 +215,8 @@ def restore(body: IdsIn, user: CurrentUser, request: Request, db: DB):
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/purge", status_code=status.HTTP_204_NO_CONTENT, summary="Permanently delete trashed uploads (admin)")
+@router.post("/purge", status_code=status.HTTP_204_NO_CONTENT, summary="Permanently delete trashed uploads",
+             description="**Admin only.** Deletes the files from storage. Uploads must be in the trash first.")
 def purge(body: IdsIn, admin: AdminUser, request: Request, db: DB):
     rows = db.scalars(select(MaintenanceUpload).where(MaintenanceUpload.id.in_(body.ids))).unique().all()
     if any(u.deleted_at is None for u in rows):

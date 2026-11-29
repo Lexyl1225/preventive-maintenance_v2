@@ -90,6 +90,10 @@ MySQL database behind a Python API. A built-in user manual is available in the a
   - Photos per item, and optional costs with an estimated total.
 - **User manual** at `/help`: 17 chapters, searchable contents, and a print-ready booklet.
 - **Performance** printout includes the Top team / Top technician bar charts.
+- **API keys** (Administration → API Keys) let external apps use the API without signing in:
+  - Scopes: `read` (GET only), `write` (create and edit, no admin actions), `admin` (everything the owner can do).
+  - Optional expiry, last-used time and IP, revoke, then delete. The full key is shown once; only a SHA-256 hash is stored.
+  - Keys can't manage keys or change passwords. Those always need a signed-in session.
 
 ---
 
@@ -164,7 +168,7 @@ The Tailscale host is already in `vite.config.ts`. Add others with `ALLOWED_HOST
 
 **Tests**
 ```bash
-cd backend && pytest                                         # 51 API tests on SQLite (never sends real e-mail)
+cd backend && pytest                                         # 63 API tests on SQLite (never sends real e-mail)
 TEST_DATABASE_URL="mysql+pymysql://user:pass@host/scratch_db" pytest   # same suite on MySQL (wipes that DB!)
 cd frontend && npm test && npm run typecheck                 # calculation tests + TypeScript
 ```
@@ -193,12 +197,22 @@ See `.env.example` for every option. Key ones:
 | `APP_BASE_URL` | Public URL used in e-mail links (must be reachable by stores for BOM links) |
 | `PASSWORD_RESET_MINUTES` | Reset link lifetime (default 45) |
 | `MAX_UPLOAD_MB` | Upload size limit (keep nginx `client_max_body_size` in step) |
+| `API_DOCS` | Serve the interactive docs at `/api/docs`. Defaults to on, except in production. Set `true` to publish them for integrators |
+| `API_KEY_RATE_LIMIT` | Requests per minute per API key (default 600) |
 
 ## API overview
 All under `/api/v1`. JSON uses camelCase; errors are always `{"error": {"code", "message", "details?"}}`.
 
+**Authentication.** The web app uses httpOnly cookies with a CSRF header. External clients send an API key instead
+(`X-API-Key: epm_…` or `Authorization: Bearer epm_…`) and need no login or CSRF token:
+```bash
+curl -H "X-API-Key: epm_…" https://your-host/api/v1/maintenance?pageSize=5
+```
+Keep keys on a server. A browser frontend on another origin would also need `CORS_ORIGINS`, but it would expose the key.
+
 - `auth/` login, refresh, logout, me, verify-password, change-password, forgot-password, reset-password
 - `users`, `audit`: admin only
+- `api-keys`: list (`?status=active|all`), create, `/{id}/revoke`, `DELETE /{id}`. Admin only, signed-in session only
 - `maintenance` (+ `export.csv`), `load-balancing`, `megger-tests`, `checklists`, `store-lists`
   - Endpoints: `GET` (paginated, `q`, `dateFrom`/`dateTo`), `GET /{id}`, `POST`, `PUT /{id}`
   - `GET` also takes `view=active|archived|all` (default `active`; not meaningful for `store-lists`)
@@ -214,4 +228,5 @@ All under `/api/v1`. JSON uses camelCase; errors are always `{"error": {"code", 
 - `uploads`: list, upload, `/{id}/file` (supports streaming / Range requests), trash, restore, purge (admin)
 - `stats/dashboard` (active records only), `stats/performers`
 
-Interactive docs are at `/api/docs` when not in production.
+Interactive docs, with an **Authorize** button for API keys, are at `/api/docs` (`/api/openapi.json` for code
+generators). They are on by default except in production; set `API_DOCS=true` to enable them there.

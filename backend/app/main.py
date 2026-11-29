@@ -1,10 +1,12 @@
 import logging
 
 from fastapi import APIRouter, FastAPI, Request
+from fastapi.routing import APIRoute
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app.api.v1 import auth, maintenance, stats, uploads, users
+from app.api.docs import API_DESCRIPTION, COMMON_RESPONSES, SWAGGER_UI_PARAMETERS, TAGS
+from app.api.v1 import api_keys, auth, maintenance, stats, uploads, users
 from app.api.v1 import boms, store_lists
 from app.api.v1.documents import checklist_router, load_balancing_router, megger_router
 from app.core.config import get_settings
@@ -14,17 +16,26 @@ from app.db import engine, migration_status
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def _operation_id(route: APIRoute) -> str:
+    """Stable, readable operation ids (e.g. `maintenance-list_maintenance`) for client code generators."""
+    return f"{route.tags[0]}-{route.name}" if route.tags else route.name
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_for_runtime()
 
-    docs = not settings.is_production
+    docs = settings.api_docs_enabled
     app = FastAPI(
         title=f"{settings.app_name} API",
         version="2.0.0",
+        description=API_DESCRIPTION,
+        openapi_tags=TAGS,
         docs_url="/api/docs" if docs else None,
         redoc_url=None,
         openapi_url="/api/openapi.json" if docs else None,
+        swagger_ui_parameters=SWAGGER_UI_PARAMETERS,
+        generate_unique_id_function=_operation_id,
     )
     install_error_handlers(app)
 
@@ -34,7 +45,8 @@ def create_app() -> FastAPI:
             allow_origins=settings.cors_origin_list,
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=["Content-Type", "X-CSRF-Token", "Authorization"],
+            allow_headers=["Content-Type", "X-CSRF-Token", "Authorization", "X-API-Key"],
+            expose_headers=["Content-Disposition", "Retry-After"],
         )
 
     @app.middleware("http")
@@ -47,9 +59,9 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    v1 = APIRouter(prefix="/api/v1")
-    for r in (auth.router, users.router, maintenance.router, uploads.router, stats.router,
-              load_balancing_router, megger_router, checklist_router, store_lists.router, boms.router):
+    v1 = APIRouter(prefix="/api/v1", responses=COMMON_RESPONSES)
+    for r in (auth.router, maintenance.router, uploads.router, load_balancing_router, megger_router,
+              checklist_router, boms.router, store_lists.router, stats.router, users.router, api_keys.router):
         v1.include_router(r)
     app.include_router(v1)
 
@@ -67,8 +79,9 @@ def create_app() -> FastAPI:
                 "DATABASE IS NOT UP TO DATE (at %s, code expects %s). Run:  alembic upgrade head", current, head
             )
 
-    @app.get("/api/health", tags=["health"])
+    @app.get("/api/health", tags=["health"], summary="Service health")
     def health():
+        """`status` is `ok` when the database is reachable and migrations are current, otherwise `degraded`."""
         try:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
