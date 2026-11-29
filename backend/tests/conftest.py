@@ -8,6 +8,8 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234567890"
 os.environ["SMTP_HOST"] = ""
 os.environ["BOM_SMTP_HOST"] = ""  # never send real e-mail from tests
+os.environ["PROJECT_TRACKER_URL"] = ""  # never call a real Project Tracker (tests use a fake one)
+os.environ["PROJECT_TRACKER_API_KEY"] = ""
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="epm-uploads-")
 os.environ["APP_BASE_URL"] = "http://app.test"
 

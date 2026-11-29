@@ -90,6 +90,7 @@ const router = createBrowserRouter([
           { path: "store-lists/:id", lazy: page(() => import("@/features/storeLists/StoreListEditor"), "StoreListEditor") },
           { path: "account", lazy: page(() => import("@/features/account/AccountPage"), "AccountPage") },
           { path: "help", lazy: page(() => import("@/features/help/ManualPage"), "ManualPage") },
+          { path: "project-tracker", lazy: page(() => import("@/features/projectTracker/ProjectTrackerPage"), "ProjectTrackerPage") },
           { path: "admin/users", lazy: page(adminPages, "UsersPage", true) },
           { path: "admin/audit", lazy: page(adminPages, "AuditPage", true) },
           { path: "admin/api-keys", lazy: page(() => import("@/features/admin/ApiKeysPage"), "ApiKeysPage", true) },

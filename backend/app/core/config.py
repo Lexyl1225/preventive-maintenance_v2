@@ -63,7 +63,10 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from_email: str = ""
-    smtp_from_name: str = "Password Reset"
+    # Shown as the sender. A product name ("EPM System") reads as legitimate; "Password Reset" looks like phishing.
+    smtp_from_name: str = "EPM System"
+    # Where replies go. Defaults to SMTP_FROM_EMAIL; set a monitored address if that mailbox isn't read.
+    smtp_reply_to: str = ""
     smtp_starttls: bool = True
     smtp_timeout_seconds: int = 20
 
@@ -74,9 +77,18 @@ class Settings(BaseSettings):
     bom_smtp_password: str = ""
     bom_smtp_from_email: str = ""
     bom_smtp_from_name: str = "Preventive Maintenance"
+    bom_smtp_reply_to: str = ""
     bom_smtp_starttls: bool = True
     # How long the PDF download link in a BOM e-mail stays valid.
     bom_link_days: int = 30
+
+    # ── Project Tracker integration ──────────────────────────────────────
+    # Base URL of the Project Tracker app, e.g. https://project-tracker.example.ts.net.
+    # Leave empty to hide the integration.
+    project_tracker_url: str = ""
+    # A full-access Project Tracker API key. Stays on the server: the browser never sees it.
+    project_tracker_api_key: str = ""
+    project_tracker_timeout_seconds: int = 30
 
     # ── Uploads ──────────────────────────────────────────────────────────
     upload_dir: Path = PROJECT_DIR / "uploads"
@@ -111,6 +123,10 @@ class Settings(BaseSettings):
     @property
     def api_docs_enabled(self) -> bool:
         return not self.is_production if self.api_docs is None else self.api_docs
+
+    @property
+    def project_tracker_enabled(self) -> bool:
+        return bool(self.project_tracker_url and self.project_tracker_api_key)
 
     @property
     def smtp_enabled(self) -> bool:

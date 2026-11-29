@@ -352,3 +352,12 @@ export interface ApiKey {
 export interface CreatedApiKey extends ApiKey {
   key: string;
 }
+
+/** The Project Tracker account the signed-in user acts as (its role follows the EPM role). */
+export interface TrackerSession {
+  username: string;
+  fullName: string;
+  role: "admin" | "regular";
+  appUrl: string;
+  homePage: string;
+}

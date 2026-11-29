@@ -502,6 +502,9 @@ const CHAPTERS: ChapterDef[] = [
         ["Full admin", "Everything an administrator can do, including deletes and user management"],
       ]} />
       <Callout kind="note">A key acts as the administrator who created it. <Ui>Revoke</Ui> stops it working immediately, and it also stops if it expires or its owner is deactivated. Developers can find the full API reference at <b>/api/docs</b>.</Callout>
+      <H3>Project Tracker</H3>
+      <P>Everyone can open the <b>Project Tracker</b> from <Ui>Switch app</Ui> at the top of the sidebar. It opens inside EPM, already signed in as you, and <Ui>EPM System</Ui> brings you back. The first time, EPM links you to the tracker account with your e-mail address, or creates one for you. Administrators in EPM are administrators in the tracker too, so they also see its <b>Admin Console</b>.</P>
+      <Callout kind="note">Sign out and change your password in EPM: the tracker's own sign-out and password buttons are hidden here. If a Project Tracker administrator deactivates your tracker account, EPM shows a message instead of the tracker.</Callout>
     </>,
   },
   {

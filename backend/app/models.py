@@ -155,6 +155,24 @@ class ApiKey(Base):
         return "active"
 
 
+class ProjectTrackerAccount(Base):
+    """Links an EPM user to the Project Tracker account the integration signs them in as.
+
+    `created` is True when EPM provisioned the tracker account, False when it linked an
+    existing account with the same e-mail.
+    """
+
+    __tablename__ = "project_tracker_accounts"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    tracker_user_id: Mapped[int] = mapped_column(Integer)
+    tracker_username: Mapped[str] = mapped_column(String(50))
+    created: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    linked_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    user: Mapped[User] = relationship()
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     __table_args__ = (Index("ix_audit_log_entity", "entity_type", "entity_id"),)

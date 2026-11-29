@@ -6,12 +6,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.docs import API_DESCRIPTION, COMMON_RESPONSES, SWAGGER_UI_PARAMETERS, TAGS
-from app.api.v1 import api_keys, auth, maintenance, stats, uploads, users
+from app.api.v1 import api_keys, auth, maintenance, project_tracker, stats, uploads, users
 from app.api.v1 import boms, store_lists
 from app.api.v1.documents import checklist_router, load_balancing_router, megger_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.db import engine, migration_status
+from app.services import project_tracker as tracker_service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -61,9 +62,14 @@ def create_app() -> FastAPI:
 
     v1 = APIRouter(prefix="/api/v1", responses=COMMON_RESPONSES)
     for r in (auth.router, maintenance.router, uploads.router, load_balancing_router, megger_router,
-              checklist_router, boms.router, store_lists.router, stats.router, users.router, api_keys.router):
+              checklist_router, boms.router, store_lists.router, stats.router, project_tracker.router,
+              users.router, api_keys.router):
         v1.include_router(r)
     app.include_router(v1)
+
+    @app.on_event("shutdown")
+    async def close_project_tracker_client():
+        await tracker_service.close_client()
 
     @app.on_event("startup")
     def warn_if_migrations_pending():

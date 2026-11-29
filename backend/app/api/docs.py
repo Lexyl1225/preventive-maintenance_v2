@@ -71,6 +71,8 @@ TAGS: list[dict[str, Any]] = [
                                            "the lists shared with them."},
     {"name": "stats", "description": "Dashboard figures and per-technician counts."},
     {"name": "users", "description": "User accounts (admin only)."},
+    {"name": "project-tracker", "description": "The Project Tracker app, embedded in EPM. Every signed-in user "
+                                               "acts as a linked tracker account whose role follows their EPM role."},
     {"name": "audit", "description": "Security and change history (admin only)."},
     {"name": "api-keys", "description": "Create and revoke API keys. Admin only, and only from a signed-in "
                                         "session: an API key can't be used to manage keys."},
