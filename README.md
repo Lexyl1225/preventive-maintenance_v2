@@ -90,6 +90,11 @@ MySQL database behind a Python API. A built-in user manual is available in the a
   - Photos per item, and optional costs with an estimated total.
 - **User manual** at `/help`: 17 chapters, searchable contents, and a print-ready booklet.
 - **Performance** printout includes the Top team / Top technician bar charts.
+- **API keys** (Administration → API Keys) let external apps use the API without signing in:
+  - Scopes: `read` (GET only), `write` (create and edit, no admin actions), `admin` (everything the owner can do).
+  - Optional expiry, last-used time and IP, revoke, then delete. The full key is shown once; only a SHA-256 hash is stored.
+  - Keys can't manage keys or change passwords. Those always need a signed-in session.
+- **Project Tracker integration** (sidebar → **Switch app**), for every user. See [Project Tracker integration](#project-tracker-integration).
 
 ---
 
@@ -164,7 +169,7 @@ The Tailscale host is already in `vite.config.ts`. Add others with `ALLOWED_HOST
 
 **Tests**
 ```bash
-cd backend && pytest                                         # 51 API tests on SQLite (never sends real e-mail)
+cd backend && pytest                                         # 75 API tests on SQLite (never sends real e-mail)
 TEST_DATABASE_URL="mysql+pymysql://user:pass@host/scratch_db" pytest   # same suite on MySQL (wipes that DB!)
 cd frontend && npm test && npm run typecheck                 # calculation tests + TypeScript
 ```
@@ -187,18 +192,60 @@ See `.env.example` for every option. Key ones:
 |---|---|
 | `SECRET_KEY` | ≥ 32 random characters, required in production |
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASS` | MySQL connection (or a full `DATABASE_URL`) |
-| `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `SMTP_FROM_EMAIL` `SMTP_FROM_NAME` `SMTP_STARTTLS` | Reset and invite e-mails. If unset, links are logged and shown to admins instead |
-| `BOM_SMTP_HOST` `BOM_SMTP_PORT` `BOM_SMTP_USERNAME` `BOM_SMTP_PASSWORD` `BOM_SMTP_FROM_EMAIL` `BOM_SMTP_FROM_NAME` `BOM_SMTP_STARTTLS` | Mailbox that sends finalized Bills of Materials to stores. If unset, the BOM is still finalized and the app shows the link to send manually. Test with `python -m app.cli test-email --to … --mailbox bom` |
+| `SMTP_HOST` `SMTP_PORT` `SMTP_USERNAME` `SMTP_PASSWORD` `SMTP_FROM_EMAIL` `SMTP_FROM_NAME` `SMTP_REPLY_TO` `SMTP_STARTTLS` | Reset and invite e-mails. If unset, links are logged and shown to admins instead |
+| `BOM_SMTP_HOST` `BOM_SMTP_PORT` `BOM_SMTP_USERNAME` `BOM_SMTP_PASSWORD` `BOM_SMTP_FROM_EMAIL` `BOM_SMTP_FROM_NAME` `BOM_SMTP_REPLY_TO` `BOM_SMTP_STARTTLS` | Mailbox that sends finalized Bills of Materials to stores. If unset, the BOM is still finalized and the app shows the link to send manually. Test with `python -m app.cli test-email --to … --mailbox bom` |
 | `BOM_LINK_DAYS` | How long the PDF link in a BOM e-mail works (default 30) |
 | `APP_BASE_URL` | Public URL used in e-mail links (must be reachable by stores for BOM links) |
 | `PASSWORD_RESET_MINUTES` | Reset link lifetime (default 45) |
 | `MAX_UPLOAD_MB` | Upload size limit (keep nginx `client_max_body_size` in step) |
+| `API_DOCS` | Serve the interactive docs at `/api/docs`. Defaults to on, except in production. Set `true` to publish them for integrators |
+| `API_KEY_RATE_LIMIT` | Requests per minute per API key (default 600) |
+| `PROJECT_TRACKER_URL` `PROJECT_TRACKER_API_KEY` | Embed the Project Tracker. The key must be a full-access tracker key. Leave empty to hide the integration |
+
+## Project Tracker integration
+The Project Tracker web app opens inside EPM: **Switch app → Project Tracker** in the sidebar, at `/project-tracker`.
+Every EPM user can open it, without signing in again.
+
+```
+Browser ── EPM session cookie ──▶ /api/v1/project-tracker/app/* (EPM API) ── X-API-Key + X-User-Name/-Role ──▶ Project Tracker
+   └─ <iframe> of the same origin                                    the tracker key never reaches the browser
+```
+
+- **One sign-in.** EPM serves the tracker's pages and API through a same-origin proxy that only accepts the EPM
+  session. It strips any credential the browser sends and calls the tracker with the server-side API key, naming the
+  tracker account to act as. A small script in each tracker page tells the tracker UI who is signed in and adds
+  EPM's CSRF header to its writes. The tracker's own login, logout and password change are not available here.
+- **Accounts.** On first use each EPM user is mapped to a tracker account, and the link is stored in
+  `project_tracker_accounts`:
+  1. an active tracker account with the same e-mail is linked, otherwise
+  2. EPM creates one (username from the e-mail, random password: the person only signs in through EPM).
+  A tracker account that a tracker admin deactivates stays blocked.
+- **Roles follow EPM.** EPM admins are tracker admins; everyone else is a tracker regular user. Accounts EPM created
+  are kept in step both ways. Linked accounts that already existed are promoted for EPM admins but never demoted:
+  instead the proxy sends `X-User-Role: regular` and refuses the tracker's admin pages and endpoints
+  (`admin_dashboard.html`, `/api/admin/*`, `/api/audit_logs`, changing homepage visibility) for EPM non-admins.
+- **Sessions.** The EPM page keeps the session fresh while the tracker is open. If it does expire, the tracker
+  frame reports it and EPM refreshes it, or returns to the sign-in page.
+- **Trust.** The tracker runs on EPM's origin, so its scripts are as trusted as EPM's own. Only point
+  `PROJECT_TRACKER_URL` at a tracker you control.
+- **nginx.** Tracker pages get their own security headers (`location ^~ /api/v1/project-tracker/app/` in
+  `frontend/nginx.conf`): same-origin framing, inline scripts, cdnjs and Google Fonts.
 
 ## API overview
 All under `/api/v1`. JSON uses camelCase; errors are always `{"error": {"code", "message", "details?"}}`.
 
+**Authentication.** The web app uses httpOnly cookies with a CSRF header. External clients send an API key instead
+(`X-API-Key: epm_…` or `Authorization: Bearer epm_…`) and need no login or CSRF token:
+```bash
+curl -H "X-API-Key: epm_…" https://your-host/api/v1/maintenance?pageSize=5
+```
+Keep keys on a server. A browser frontend on another origin would also need `CORS_ORIGINS`, but it would expose the key.
+
 - `auth/` login, refresh, logout, me, verify-password, change-password, forgot-password, reset-password
 - `users`, `audit`: admin only
+- `api-keys`: list (`?status=active|all`), create, `/{id}/revoke`, `DELETE /{id}`. Admin only, signed-in session only
+- `project-tracker/status`, `project-tracker/session` (your tracker account), and `project-tracker/app/*` (the
+  proxied tracker app; signed-in session only)
 - `maintenance` (+ `export.csv`), `load-balancing`, `megger-tests`, `checklists`, `store-lists`
   - Endpoints: `GET` (paginated, `q`, `dateFrom`/`dateTo`), `GET /{id}`, `POST`, `PUT /{id}`
   - `GET` also takes `view=active|archived|all` (default `active`; not meaningful for `store-lists`)
@@ -214,4 +261,5 @@ All under `/api/v1`. JSON uses camelCase; errors are always `{"error": {"code", 
 - `uploads`: list, upload, `/{id}/file` (supports streaming / Range requests), trash, restore, purge (admin)
 - `stats/dashboard` (active records only), `stats/performers`
 
-Interactive docs are at `/api/docs` when not in production.
+Interactive docs, with an **Authorize** button for API keys, are at `/api/docs` (`/api/openapi.json` for code
+generators). They are on by default except in production; set `API_DOCS=true` to enable them there.

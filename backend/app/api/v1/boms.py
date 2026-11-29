@@ -128,7 +128,8 @@ def _issue_link_and_email(db, b: Bom, user: User, pdf_name: str, ip: str | None)
 
 # ───────────────────────── checklist-scoped ─────────────────────────
 
-@router.get("/checklists/{checklist_id}/bom", response_model=BomOut)
+@router.get("/checklists/{checklist_id}/bom", response_model=BomOut, summary="Get a checklist's Bill of Materials",
+            description="404 if the checklist has no BOM yet.")
 def get_checklist_bom(checklist_id: int, user: CurrentUser, db: DB):
     c = _checklist(db, checklist_id)
     if not c.bom:
@@ -142,7 +143,8 @@ class RecipientOut(CamelModel):
 
 
 @router.get("/checklists/{checklist_id}/bom/recipient", response_model=RecipientOut,
-            summary="Store e-mail / CC last used for the same branch (to prefill a new BOM)")
+            summary="Suggested BOM recipients",
+            description="The store e-mail and CC list last used for the same branch, to prefill a new BOM.")
 def suggested_recipient(checklist_id: int, user: CurrentUser, db: DB):
     c = _checklist(db, checklist_id)
     keys = [k for k in (c.branch_code, c.branch_name) if k]
@@ -157,7 +159,8 @@ def suggested_recipient(checklist_id: int, user: CurrentUser, db: DB):
     return RecipientOut(store_email=prev.store_email if prev else None, cc_emails=prev.cc_emails if prev else None)
 
 
-@router.post("/checklists/{checklist_id}/bom", response_model=BomOut, status_code=status.HTTP_201_CREATED)
+@router.post("/checklists/{checklist_id}/bom", response_model=BomOut, status_code=status.HTTP_201_CREATED,
+             summary="Create a Bill of Materials", description="One BOM per checklist (`409 bom_exists`). Starts as a draft.")
 def create_bom(checklist_id: int, body: BomIn, user: CurrentUser, request: Request, db: DB):
     c = _checklist(db, checklist_id)
     if c.archived_at is not None:
@@ -180,12 +183,13 @@ def create_bom(checklist_id: int, body: BomIn, user: CurrentUser, request: Reque
 
 # ───────────────────────── BOM ─────────────────────────
 
-@router.get("/boms/{bom_id}", response_model=BomOut)
+@router.get("/boms/{bom_id}", response_model=BomOut, summary="Get a Bill of Materials")
 def get_bom(bom_id: int, user: CurrentUser, db: DB):
     return _out(_bom(db, bom_id))
 
 
-@router.put("/boms/{bom_id}", response_model=BomOut, summary="Save changes (a finalized BOM reopens as a draft)")
+@router.put("/boms/{bom_id}", response_model=BomOut, summary="Replace a Bill of Materials",
+            description="Send the full BOM including every item. A finalized BOM reopens as a draft.")
 def update_bom(bom_id: int, body: BomIn, user: CurrentUser, request: Request, db: DB):
     b = _bom(db, bom_id)
     _ensure_editable(b)
@@ -201,7 +205,9 @@ def update_bom(bom_id: int, body: BomIn, user: CurrentUser, request: Request, db
 
 
 @router.delete("/boms/{bom_id}", status_code=status.HTTP_204_NO_CONTENT,
-               summary="Delete (drafts: creator or admin; finalized: admin). E-mailed links stop working.")
+               summary="Delete a Bill of Materials",
+               description="Drafts can be deleted by their creator or an admin; issued BOMs only by an admin. "
+                           "Links already e-mailed stop working.")
 def delete_bom(bom_id: int, user: CurrentUser, request: Request, db: DB):
     b = _bom(db, bom_id)
     _ensure_editable(b)
@@ -224,14 +230,18 @@ def _pdf_response(content: bytes, filename: str, *, download: bool) -> Response:
     })
 
 
-@router.get("/boms/{bom_id}/pdf", response_class=Response, summary="Current PDF (for Print / Download)")
+@router.get("/boms/{bom_id}/pdf", response_class=Response, summary="Download the BOM as PDF",
+            description="Rendered from the current state (drafts carry a DRAFT watermark). Inline unless `download=true`.",
+            responses={200: {"content": {"application/pdf": {}}, "description": "PDF document."}})
 def bom_pdf(bom_id: int, user: CurrentUser, db: DB, download: bool = False):
     b = _bom(db, bom_id)
     return _pdf_response(render_bom_pdf(b), f"{b.bom_number}.pdf", download=download)
 
 
 @router.post("/boms/{bom_id}/finalize", response_model=BomSendResultOut,
-             summary="Issue the next revision: freeze it as a PDF and e-mail the store a 30-day link")
+             summary="Finalize and send a Bill of Materials",
+             description="Issues the next revision: freezes it as a PDF and e-mails the store a time-limited link. "
+                         "If e-mail fails the BOM is still finalized and the response includes the link.")
 def finalize_bom(bom_id: int, user: CurrentUser, request: Request, db: DB):
     b = _bom(db, bom_id)
     _ensure_editable(b)
@@ -252,7 +262,7 @@ def finalize_bom(bom_id: int, user: CurrentUser, request: Request, db: DB):
 
 
 @router.post("/boms/{bom_id}/resend", response_model=BomSendResultOut,
-             summary="E-mail a fresh link to the latest finalized revision")
+             summary="Resend a finalized Bill of Materials", description="E-mails a fresh link to the latest finalized revision.")
 def resend_bom(bom_id: int, user: CurrentUser, request: Request, db: DB):
     b = _bom(db, bom_id)
     _ensure_editable(b)
@@ -271,7 +281,9 @@ def resend_bom(bom_id: int, user: CurrentUser, request: Request, db: DB):
 
 # ───────────────────────── item photos ─────────────────────────
 
-@router.post("/bom-images", response_model=BomImageOut, status_code=status.HTTP_201_CREATED)
+@router.post("/bom-images", response_model=BomImageOut, status_code=status.HTTP_201_CREATED, summary="Upload a BOM item photo",
+             description="`multipart/form-data` with `file`: JPG, PNG or WebP, 10 MB max. "
+                         "Use the returned `id` as an item's `imageId`.")
 async def upload_bom_image(user: CurrentUser, db: DB, file: UploadFile = File(...)):
     original = os.path.basename(file.filename or "photo")[:255]
     ext = original.rsplit(".", 1)[-1].lower() if "." in original else ""
@@ -291,7 +303,8 @@ async def upload_bom_image(user: CurrentUser, db: DB, file: UploadFile = File(..
     return BomImageOut(id=img.id, url=f"/api/v1/bom-images/{img.id}")
 
 
-@router.get("/bom-images/{image_id}", response_class=FileResponse)
+@router.get("/bom-images/{image_id}", response_class=FileResponse, summary="Get a BOM item photo",
+            responses={200: {"content": {"image/*": {}}, "description": "The image."}})
 def get_bom_image(image_id: int, user: CurrentUser, db: DB):
     img = db.get(BomImage, image_id)
     path = (_image_dir() / img.stored_name).resolve() if img else None

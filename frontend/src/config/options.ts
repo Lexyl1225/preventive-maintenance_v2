@@ -6,15 +6,15 @@
 export const BRANCHES = ["Funhouse", "TOMSWORLD", "ADAMS QUEST", "JACKS ADVENTURE", "AUSTINLAND"];
 
 export const TECHNICIANS = [
-  "Johny Austria / Joseph Cristal Jr",
+  "Johnny Austria / Joseph Cristal Jr",
   "Petemar Solano / Jerico Simon",
   "Ronil Jardio / Chris Neri",
-  "Joseph Cristal Jr / Johny Austria",
+  "Joseph Cristal Jr / Johnny Austria",
   "Jerico Simon / Petemar Solano",
   "Chris Neri / Ronil Jardio",
   "Joseph Cristal Jr",
   "Jerico Simon",
-  "Johny Austria",
+  "Johnny Austria",
   "Petemar Solano",
   "Ronil Jardio",
   "Chris Neri",
@@ -157,12 +157,13 @@ export const TRADE_NAMES = Object.keys(TRADE_NAME_BRANDS);
 export const MAX_CREW = 4;
 /** Named teams (any other crew of 2–4 is labelled from surnames automatically). */
 export const TEAM_GROUPS = [
-  { key: "johny austria|joseph cristal jr", label: "Austria & Cristal", members: ["Johny Austria", "Joseph Cristal Jr"] },
+  { key: "johnny austria|joseph cristal jr", label: "Austria & Cristal", members: ["Johnny Austria", "Joseph Cristal Jr"] },
   { key: "jerico simon|petemar solano", label: "Simon & Solano", members: ["Jerico Simon", "Petemar Solano"] },
   { key: "chris neri|ronil jardio", label: "Jardio & Neri", members: ["Ronil Jardio", "Chris Neri"] },
 ];
-export const INDIVIDUALS = ["Joseph Cristal Jr", "Jerico Simon", "Johny Austria", "Petemar Solano", "Ronil Jardio", "Chris Neri"];
+export const INDIVIDUALS = ["Joseph Cristal Jr", "Jerico Simon", "Johnny Austria", "Petemar Solano", "Ronil Jardio", "Chris Neri"];
 /** Old spellings that should count as the canonical name. */
 export const NAME_ALIASES: Record<string, string[]> = {
   "joseph cristal jr": ["joseph cristal jr", "joseph cristal", "joseph christal", "joseph christal jr"],
+  "johnny austria": ["johnny austria", "johny austria"],
 };

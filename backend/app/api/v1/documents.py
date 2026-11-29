@@ -41,11 +41,14 @@ from app.schemas import (
 from app.services.calc import load_balancing_totals
 from app.services.records import RecordResource, View
 
+ADMIN = "**Admin only.** "
+
 
 def make_router(
     *,
     prefix: str,
     tag: str,
+    noun: str,
     resource: RecordResource,
     in_schema: type[BaseModel],
     summary_schema: type[BaseModel],
@@ -53,8 +56,11 @@ def make_router(
     to_data: Callable[[Any], dict[str, Any]],
 ) -> APIRouter:
     router = APIRouter(prefix=prefix, tags=[tag])
+    nouns = noun + "s"
 
-    @router.get("", response_model=Page[summary_schema])  # type: ignore[valid-type]
+    @router.get("", response_model=Page[summary_schema], summary=f"List {nouns}",  # type: ignore[valid-type]
+                description="Summaries only; fetch one by id for the full record. `q` searches the main text fields, "
+                            "`dateFrom`/`dateTo` filter on the record date. `deleted=true` (admin only) lists the trash.")
     def list_records(
         user: CurrentUser, db: DB,
         q: str | None = Query(None, max_length=100),
@@ -75,33 +81,39 @@ def make_router(
 
     if resource.archivable:
         @router.post("/archive", response_model=ArchiveResultOut,
-                     summary="Archive records by id, or every active record dated before a date (dryRun previews)")
+                     summary=f"Archive {nouns}",
+                     description=f"{ADMIN}Archive by `ids`, or every active record dated before `before`. "
+                                 "Set `dryRun` to get the count without changing anything.")
         def archive_records(body: ArchiveIn, admin: AdminUser, request: Request, db: DB):
             return ArchiveResultOut(count=resource.archive(db, admin, ids=body.ids, before=body.before, reason=body.reason,
                                                            dry_run=body.dry_run, ip=client_ip(request)))
 
-        @router.post("/unarchive", response_model=ArchiveResultOut, summary="Return archived records to the active list")
+        @router.post("/unarchive", response_model=ArchiveResultOut, summary=f"Unarchive {nouns}",
+                     description=f"{ADMIN}Return archived records to the active list.")
         def unarchive_records(body: IdsIn, admin: AdminUser, request: Request, db: DB):
             return ArchiveResultOut(count=resource.unarchive(db, admin, body.ids, client_ip(request)))
 
-    @router.get("/{record_id}", response_model=detail_schema)
+    @router.get("/{record_id}", response_model=detail_schema, summary=f"Get a {noun}")
     def get_record(record_id: int, user: CurrentUser, db: DB):
         return resource.get(db, record_id, allow_deleted=user.is_admin)
 
-    @router.post("", response_model=detail_schema, status_code=status.HTTP_201_CREATED)
+    @router.post("", response_model=detail_schema, status_code=status.HTTP_201_CREATED, summary=f"Create a {noun}")
     def create_record(body: in_schema, user: CurrentUser, request: Request, db: DB):  # type: ignore[valid-type]
         return resource.create(db, user, {**to_data(body), "saved_at": utcnow()}, client_ip(request))
 
-    @router.put("/{record_id}", response_model=detail_schema)
+    @router.put("/{record_id}", response_model=detail_schema, summary=f"Replace a {noun}",
+                description="Send the full record. Returns `409 archived` while the record is archived.")
     def update_record(record_id: int, body: in_schema, user: CurrentUser, request: Request, db: DB):  # type: ignore[valid-type]
         return resource.update(db, user, record_id, {**to_data(body), "saved_at": utcnow()}, client_ip(request))
 
-    @router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+    @router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT, summary=f"Delete a {noun}",
+                   description=f"{ADMIN}Soft delete: the record moves to the trash and can be restored.")
     def delete_record(record_id: int, admin: AdminUser, request: Request, db: DB):
         resource.soft_delete(db, admin, record_id, client_ip(request))
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    @router.post("/{record_id}/restore", response_model=detail_schema)
+    @router.post("/{record_id}/restore", response_model=detail_schema, summary=f"Restore a deleted {noun}",
+                 description=ADMIN)
     def restore_record(record_id: int, admin: AdminUser, request: Request, db: DB):
         return resource.restore(db, admin, record_id, client_ip(request))
 
@@ -121,6 +133,7 @@ def _lb_data(body: LoadBalancingIn) -> dict[str, Any]:
 load_balancing_router = make_router(
     prefix="/load-balancing",
     tag="load-balancing",
+    noun="load balancing record",
     resource=RecordResource(
         LoadBalancingRecord, entity="load_balancing", label="Load balancing record",
         search_columns=["file_name", "ref_id", "branch_code", "company", "location", "panel", "conducted_by"],
@@ -145,6 +158,7 @@ def _megger_data(body: MeggerIn) -> dict[str, Any]:
 megger_router = make_router(
     prefix="/megger-tests",
     tag="megger",
+    noun="megger test",
     resource=RecordResource(
         MeggerTest, entity="megger_test", label="Megger test",
         search_columns=["file_name", "company", "location", "reference_no", "conducted_by"],
@@ -169,6 +183,7 @@ def _checklist_data(body: ChecklistIn) -> dict[str, Any]:
 checklist_router = make_router(
     prefix="/checklists",
     tag="checklists",
+    noun="checklist",
     resource=RecordResource(
         PmChecklist, entity="pm_checklist", label="Checklist",
         search_columns=["branch_name", "branch_code", "location", "ref_number", "conducted_by"],

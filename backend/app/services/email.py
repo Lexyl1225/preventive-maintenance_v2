@@ -6,7 +6,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
 
 from app.core.config import get_settings
 
@@ -22,6 +22,7 @@ class Mailbox:
     from_email: str
     from_name: str
     starttls: bool
+    reply_to: str = ""
 
     @property
     def enabled(self) -> bool:
@@ -31,14 +32,15 @@ class Mailbox:
 def account_mailbox() -> Mailbox:
     """Password-reset / invite mailbox (SMTP_*)."""
     s = get_settings()
-    return Mailbox(s.smtp_host, s.smtp_port, s.smtp_username, s.smtp_password, s.smtp_from_email, s.smtp_from_name, s.smtp_starttls)
+    return Mailbox(s.smtp_host, s.smtp_port, s.smtp_username, s.smtp_password, s.smtp_from_email, s.smtp_from_name,
+                   s.smtp_starttls, s.smtp_reply_to)
 
 
 def bom_mailbox() -> Mailbox:
     """Preventive-maintenance mailbox used for Bill of Materials e-mails (BOM_SMTP_*)."""
     s = get_settings()
     return Mailbox(s.bom_smtp_host, s.bom_smtp_port, s.bom_smtp_username, s.bom_smtp_password,
-                   s.bom_smtp_from_email, s.bom_smtp_from_name, s.bom_smtp_starttls)
+                   s.bom_smtp_from_email, s.bom_smtp_from_name, s.bom_smtp_starttls, s.bom_smtp_reply_to)
 
 
 def send_email(to: str, subject: str, text: str, html_body: str | None = None, *,
@@ -52,6 +54,10 @@ def send_email(to: str, subject: str, text: str, html_body: str | None = None, *
     msg["Subject"] = subject
     msg["From"] = formataddr((mb.from_name, mb.from_email))
     msg["To"] = to
+    # Set here rather than left to the mail server, so they exist before the message is DKIM-signed.
+    # Gmail treats a missing Date or Reply-To as a spam signal.
+    msg["Date"] = formatdate(localtime=True)
+    msg["Reply-To"] = formataddr((mb.from_name, mb.reply_to or mb.from_email))
     if cc:
         msg["Cc"] = ", ".join(cc)
     msg["Message-ID"] = make_msgid(domain=mb.from_email.split("@")[-1])
@@ -70,8 +76,16 @@ def send_email(to: str, subject: str, text: str, html_body: str | None = None, *
             smtp.send_message(msg)
         log.info("Sent e-mail '%s' to %s", subject, to)
         return True
-    except (smtplib.SMTPException, OSError):
+    except smtplib.SMTPException:  # connected, but the server refused (login, sender, recipient…)
         log.exception("Failed to send e-mail '%s' to %s", subject, to)
+        return False
+    except OSError as exc:  # couldn't reach the server at all
+        log.error(
+            "Failed to send e-mail '%s' to %s: can't connect to %s:%s (%s). SMTP host must be the mail server "
+            "(your domain's MX record, e.g. mail.example.com), not the website: a domain behind Cloudflare or "
+            "another web proxy doesn't accept SMTP. Test with: python -m app.cli test-email --to <address>",
+            subject, to, mb.host, mb.port, exc,
+        )
         return False
 
 

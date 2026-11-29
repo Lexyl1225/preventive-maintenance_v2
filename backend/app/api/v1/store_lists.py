@@ -59,7 +59,8 @@ def _data(body: StoreListIn) -> dict:
     return {"file_name": body.file_name, "snapshot": snapshot, **store_list_totals(snapshot), "saved_at": utcnow()}
 
 
-@router.get("", response_model=Page[StoreListSummaryOut])
+@router.get("", response_model=Page[StoreListSummaryOut], summary="List store lists",
+            description="Admins see every list; regular users only the lists shared with them.")
 def list_store_lists(
     user: CurrentUser, db: DB,
     q: str | None = Query(None, max_length=100),
@@ -77,39 +78,46 @@ def list_store_lists(
     return Page(items=[_out(r, user, StoreListSummaryOut) for r in rows], total=total, page=page, page_size=page_size)
 
 
-@router.get("/{record_id}", response_model=StoreListOut)
+@router.get("/{record_id}", response_model=StoreListOut, summary="Get a store list")
 def get_store_list(record_id: int, user: CurrentUser, db: DB):
     return _out(_get_visible(db, record_id, user, allow_deleted=True), user, StoreListOut)
 
 
-@router.post("", response_model=StoreListOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=StoreListOut, status_code=status.HTTP_201_CREATED, summary="Create a store list",
+             description="**Admin only.** Totals are calculated by the server from the snapshot.")
 def create_store_list(body: StoreListIn, admin: AdminUser, request: Request, db: DB):
     return _out(resource.create(db, admin, _data(body), client_ip(request)), admin, StoreListOut)
 
 
-@router.put("/{record_id}", response_model=StoreListOut)
+@router.put("/{record_id}", response_model=StoreListOut, summary="Replace a store list",
+            description="Admins, or users the list is shared with.")
 def update_store_list(record_id: int, body: StoreListIn, user: CurrentUser, request: Request, db: DB):
     _get_visible(db, record_id, user)  # access check
     return _out(resource.update(db, user, record_id, _data(body), client_ip(request)), user, StoreListOut)
 
 
-@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{record_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete a store list",
+               description="**Admin only.** Soft delete; can be restored.")
 def delete_store_list(record_id: int, admin: AdminUser, request: Request, db: DB):
     resource.soft_delete(db, admin, record_id, client_ip(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{record_id}/restore", response_model=StoreListOut)
+@router.post("/{record_id}/restore", response_model=StoreListOut, summary="Restore a deleted store list",
+             description="**Admin only.**")
 def restore_store_list(record_id: int, admin: AdminUser, request: Request, db: DB):
     return _out(resource.restore(db, admin, record_id, client_ip(request)), admin, StoreListOut)
 
 
-@router.get("/{record_id}/shares", response_model=list[SharedUserOut])
+@router.get("/{record_id}/shares", response_model=list[SharedUserOut], summary="Who a store list is shared with",
+            description="**Admin only.**")
 def get_shares(record_id: int, admin: AdminUser, db: DB):
     return resource.get(db, record_id).shared_with
 
 
-@router.put("/{record_id}/shares", response_model=list[SharedUserOut], summary="Set exactly which users can view & edit this list")
+@router.put("/{record_id}/shares", response_model=list[SharedUserOut], summary="Set who a store list is shared with",
+            description="**Admin only.** Replaces the full set of users (regular, active users only). "
+                        "An empty list means admins only.")
 def set_shares(record_id: int, body: StoreListShareIn, admin: AdminUser, request: Request, db: DB):
     row = resource.get(db, record_id)
     wanted = set(body.user_ids)

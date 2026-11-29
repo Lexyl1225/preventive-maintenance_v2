@@ -91,11 +91,11 @@ describe("megger", () => {
 
 describe("performers", () => {
   it("groups pairs regardless of order and old spellings", () => {
-    expect(groupKey("Joseph Cristal / Johny Austria")).toBe("johny austria|joseph cristal jr");
+    expect(groupKey("Joseph Cristal / Johnny Austria")).toBe("johnny austria|joseph cristal jr");
     expect(groupKey("Chris Neri")).toBeNull();
     const rows = [
-      { performedBy: "Johny Austria / Joseph Cristal", count: 3 },
-      { performedBy: "Joseph Cristal Jr / Johny Austria", count: 2 },
+      { performedBy: "Johnny Austria / Joseph Cristal", count: 3 },
+      { performedBy: "Joseph Cristal Jr / Johnny Austria", count: 2 },
       { performedBy: "Joseph Cristal Jr", count: 1 },
     ];
     expect(teamCounts(rows)[0].value).toBe(5);
@@ -165,17 +165,18 @@ describe("load balancing print columns", () => {
 
 describe("crews of 3-4 people", () => {
   it("splits, normalises and dedupes crew names", () => {
-    expect(splitCrew("Johny Austria / joseph cristal / Chris Neri")).toEqual(["Johny Austria", "Joseph Cristal Jr", "Chris Neri"]);
+    expect(splitCrew("Johnny Austria / joseph cristal / Chris Neri")).toEqual(["Johnny Austria", "Joseph Cristal Jr", "Chris Neri"]);
+    expect(splitCrew("Johny Austria / Chris Neri")).toEqual(["Johnny Austria", "Chris Neri"]); // old spelling in saved records
     expect(splitCrew("A/B / a")).toEqual(["A", "B"]);
     expect(splitCrew("")).toEqual([]);
     expect(joinCrew(["A", "B", "C", "D", "E"])).toBe("A / B / C / D"); // max 4
   });
   it("treats any 2-4 person crew as one order-independent team", () => {
     const rows = [
-      { performedBy: "Johny Austria / Joseph Cristal Jr / Chris Neri", count: 2 },
-      { performedBy: "Chris Neri / Johny Austria / Joseph Cristal", count: 3 },
+      { performedBy: "Johnny Austria / Joseph Cristal Jr / Chris Neri", count: 2 },
+      { performedBy: "Chris Neri / Johnny Austria / Joseph Cristal", count: 3 },
       { performedBy: "Ronil Jardio / Chris Neri / Jerico Simon / Petemar Solano", count: 1 },
-      { performedBy: "Johny Austria / Joseph Cristal Jr", count: 4 },
+      { performedBy: "Johnny Austria / Joseph Cristal Jr", count: 4 },
     ];
     expect(groupKey(rows[0].performedBy)).toBe(groupKey(rows[1].performedBy));
     const teams = teamCounts(rows);
@@ -191,7 +192,7 @@ describe("crews of 3-4 people", () => {
     expect(people.find((p) => p.label === "Petemar Solano")?.value).toBe(1);
   });
   it("picks up names outside the configured list and groups chart tails", () => {
-    const people = individualCounts([{ performedBy: "Johny Austria / Mark Dela Cruz", count: 2 }]);
+    const people = individualCounts([{ performedBy: "Johnny Austria / Mark Dela Cruz", count: 2 }]);
     expect(people[0]).toMatchObject({ value: 2 });
     expect(people.find((p) => p.label === "Mark Dela Cruz")?.value).toBe(2);
     const many = Array.from({ length: 12 }, (_, i) => ({ label: `T${i}`, value: 12 - i }));

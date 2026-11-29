@@ -42,7 +42,9 @@ def _count(db, model) -> int:
     return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
 
 
-@router.get("/dashboard", response_model=DashboardOut)
+@router.get("/dashboard", response_model=DashboardOut, summary="Dashboard figures",
+            description="Record counts, due tracking (active records only), status and equipment breakdowns, a "
+                        "12-month trend, and the latest and upcoming maintenance records.")
 def dashboard(user: CurrentUser, db: DB):
     today = date.today()
     live = M.deleted_at.is_(None)
@@ -110,7 +112,8 @@ def dashboard(user: CurrentUser, db: DB):
 
 
 @router.get("/performers", response_model=list[PerformerOut],
-            summary="Record counts per 'performed by' value (grouping into teams happens client-side)")
+            summary="Records per technician",
+            description="Maintenance record counts per `performedBy` value, optionally within a date range.")
 def performers(
     user: CurrentUser, db: DB,
     date_from: date | None = Query(None, alias="dateFrom"),
