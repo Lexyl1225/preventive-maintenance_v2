@@ -5,7 +5,16 @@ from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from app.api.deps import DB, CurrentUser
-from app.models import LoadBalancingRecord, MaintenanceRecord, MaintenanceUpload, MeggerTest, PmChecklist, StoreList, StoreListShare
+from app.models import (
+    LoadBalancingRecord,
+    MaintenanceRecord,
+    MaintenanceUpload,
+    MeggerTest,
+    PmChecklist,
+    ServiceReport,
+    StoreList,
+    StoreListShare,
+)
 from app.schemas import CamelModel, MaintenanceOut
 
 router = APIRouter(prefix="/stats", tags=["stats"])
@@ -58,6 +67,7 @@ def dashboard(user: CurrentUser, db: DB):
         "loadBalancing": _count(db, LoadBalancingRecord),
         "meggerTests": _count(db, MeggerTest),
         "checklists": _count(db, PmChecklist),
+        "serviceReports": _count(db, ServiceReport),
         "storeLists": _count(db, StoreList) if user.is_admin else (db.scalar(
             select(func.count()).select_from(StoreList)
             .where(StoreList.deleted_at.is_(None), StoreList.shares.any(StoreListShare.user_id == user.id))
