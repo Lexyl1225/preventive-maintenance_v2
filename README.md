@@ -20,6 +20,13 @@ MySQL database behind a Python API. A built-in user manual is available in the a
 
 ---
 
+## EPM System and Project Tracker UI
+<img src="/images/epm-system-p1.png" width="50%"><img src="/images/epm-system-p2.png" width="50%">
+
+## Gannt Chart
+<img src="/images/epm-system-p3.png" width="50%"><img src="/images/epm-system-p4.png" width="50%">
+
+
 ## What changed (v1 → v2)
 
 ### Firebase removed
