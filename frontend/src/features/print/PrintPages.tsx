@@ -18,9 +18,16 @@ import { api } from "@/lib/api";
 import { printReport } from "@/lib/calc/loadBalancing";
 import { PASS_THRESHOLD_MOHM } from "@/lib/calc/megger";
 import { computeStoreSummary, isFilled, normalizeSnapshot } from "@/lib/calc/storeList";
-import { cn, fmtDate, fmtNum } from "@/lib/utils";
-import type { ChecklistCategory, CircuitType, LoadBalancingRecord, LoadItem, MaintenanceRecord, MeggerCircuit, Page, StoreSnapshot } from "@/types";
+import { splitCrew } from "@/lib/calc/performers";
+import { cn, fmtDate, fmtDateTime, fmtNum } from "@/lib/utils";
+import type { ChecklistCategory, CircuitType, LoadBalancingRecord, LoadItem, MaintenanceRecord, MeggerCircuit, Page, ServiceReportRecord, StoreSnapshot } from "@/types";
 import { MEGGER_KEYS } from "@/types";
+import {
+  computeDuration,
+  normalizeGeneralServices,
+  normalizeSpecificServices,
+  TROUBLESHOOTING_OPTIONS,
+} from "../serviceReports/serviceReportForm";
 
 // ───────────────────────────── building blocks ─────────────────────────────
 
@@ -477,6 +484,268 @@ export function MaintenancePrint() {
         ))}
       </DataTable>
       {q.data && q.data.total > items.length && <p className="mt-2 text-slate-600">Showing the first {items.length} of {q.data.total}. Narrow the filters to print the rest.</p>}
+      <Footer />
+    </PrintShell>
+  );
+}
+
+// ───────────────────────────── Service Report ─────────────────────────────
+
+export function ServiceReportPrint() {
+  const { data: r, loading, missing } = useRecord<Partial<ServiceReportRecord>>("/service-reports");
+  if (loading) return <PageLoader />;
+  if (!r || missing) return <Nothing title="Service Report" />;
+
+  const spec = normalizeSpecificServices(r.specificServices);
+  const gen = normalizeGeneralServices(r.generalServices);
+  const pm = gen.preventiveMaintenance;
+  const ts = gen.troubleshooting;
+  const crew = splitCrew(r.performedBy);
+  const duration = computeDuration(r.timeStarted, r.timeCompleted);
+
+  const specificRows: Array<{ service: string; details: string }> = [];
+  if (spec.installReplaceRepair.enabled) {
+    const actionPrefix = spec.installReplaceRepair.actions.length
+      ? `[${spec.installReplaceRepair.actions.join(" / ")}] `
+      : "";
+    const subItems = spec.installReplaceRepair.items.map((it) =>
+      it === "Others" && spec.installReplaceRepair.othersText.trim()
+        ? `Others: ${spec.installReplaceRepair.othersText.trim()}`
+        : it,
+    );
+    specificRows.push({
+      service: "Installation / Replacement / Repair",
+      details: `${actionPrefix}${subItems.length ? subItems.join(", ") : "Selected (no sub-items specified)"}`,
+    });
+  }
+  if (spec.rewiring.enabled) {
+    const subItems = spec.rewiring.items.map((it) =>
+      it === "Others" && spec.rewiring.othersText.trim()
+        ? `Others: ${spec.rewiring.othersText.trim()}`
+        : it,
+    );
+    specificRows.push({
+      service: "Re-wiring",
+      details: subItems.length ? subItems.join(", ") : "Selected (no sub-items specified)",
+    });
+  }
+  if (spec.others.enabled) {
+    specificRows.push({
+      service: "Others",
+      details: spec.others.text.trim() || "—",
+    });
+  }
+
+  const pmRows: Array<{ type: string; source: string; refNo: string; context: string }> = [];
+  if (pm.checklist.enabled) {
+    pmRows.push({
+      type: "PM Checklist",
+      source: "/checklists",
+      refNo: pm.checklist.refNumber || "—",
+      context: pm.checklist.label || "—",
+    });
+  }
+  if (pm.loadBalancing.enabled) {
+    pmRows.push({
+      type: "Full Load Test / Load Balancing",
+      source: "/load-balancing",
+      refNo: pm.loadBalancing.refNumber || "—",
+      context: pm.loadBalancing.label || "—",
+    });
+  }
+  if (pm.meggerTest.enabled) {
+    pmRows.push({
+      type: "Megger Test",
+      source: "/megger",
+      refNo: pm.meggerTest.refNumber || "—",
+      context: pm.meggerTest.label || "—",
+    });
+  }
+
+  const tsRows = TROUBLESHOOTING_OPTIONS
+    .filter((o) => ts[o.key].enabled)
+    .map((o) => ({
+      name: o.key === "others" && ts.others.label.trim() ? `Others — ${ts.others.label.trim()}` : o.label,
+      remarks: ts[o.key].remarks.trim() || "—",
+    }));
+
+  return (
+    <PrintShell title="Service Report">
+      <ReportHeader
+        title="Electrical Service Report"
+        subtitle="Field electrical services, preventive maintenance & troubleshooting"
+        refNo={r.reportNumber}
+        date={fmtDate(r.serviceDate)}
+      />
+
+      <InfoPanel
+        title="Site & Client Information"
+        cols={2}
+        items={[
+          ["Branch", r.branchName],
+          ["Branch code", r.branchCode],
+          ["Company", r.company],
+          ["Location", r.location],
+        ]}
+      />
+
+      <div className="mt-3">
+        <Tiles
+          items={[
+            { label: "Time Started", value: r.timeStarted || "—" },
+            { label: "Time Completed", value: r.timeCompleted || "—" },
+            { label: "Duration", value: duration ? duration.label : "—", tone: duration ? "ok" : undefined },          
+            { label: "Manpower", value: crew.length ? `${crew.length} Assigned ${crew.length === 1 ? "Elect/Tech" : "Elect's/Tech's"}` : "No Personnel Assigned", },
+          ]}
+        />
+      </div>
+
+      {/* A. Specific Electrical Services */}
+      <SectionTitle>A. Specific Electrical Services</SectionTitle>
+      {specificRows.length === 0 ? (
+        <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-[9.5px] text-slate-400">
+          No specific electrical services selected.
+        </p>
+      ) : (
+        <DataTable
+          head={
+            <tr>
+              <th className={cn(TH, "w-[34%] text-left")}>Service Category</th>
+              <th className={cn(TH, "text-left")}>Scope / Selected Sub-Items</th>
+            </tr>
+          }
+        >
+          {specificRows.map((row) => (
+            <tr key={row.service}>
+              <td className={cn(TD, "font-semibold text-slate-900")}>{row.service}</td>
+              <td className={cn(TD, "whitespace-pre-wrap")}>{row.details}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+
+      {/* B. General Services */}
+      <SectionTitle>B. General Services — Preventive Maintenance</SectionTitle>
+      {pmRows.length === 0 ? (
+        <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-[9.5px] text-slate-400">
+          No preventive maintenance references attached.
+        </p>
+      ) : (
+        <DataTable
+          head={
+            <tr>
+              <th className={cn(TH, "w-[32%] text-left")}>Maintenance Type</th>
+              <th className={cn(TH, "w-[26%] text-left")}>Attached Reference No.</th>
+              <th className={cn(TH, "text-left")}>Reference Details</th>
+            </tr>
+          }
+        >
+          {pmRows.map((row) => (
+            <tr key={row.type}>
+              <td className={cn(TD, "font-semibold text-slate-900")}>{row.type}</td>
+              <td className={cn(TD, "font-mono font-bold text-slate-900")}>{row.refNo}</td>
+              <td className={cn(TD, "text-slate-600")}>{row.context}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+
+      <SectionTitle>C. General Services — Troubleshooting</SectionTitle>
+      {tsRows.length === 0 ? (
+        <p className="rounded-md border border-dashed border-slate-300 px-3 py-2 text-[9.5px] text-slate-400">
+          No troubleshooting services recorded.
+        </p>
+      ) : (
+        <DataTable
+          head={
+            <tr>
+              <th className={cn(TH, "w-[30%] text-left")}>Circuit / Equipment</th>
+              <th className={cn(TH, "text-left")}>Remarks / Corrective Action</th>
+            </tr>
+          }
+        >
+          {tsRows.map((row) => (
+            <tr key={row.name}>
+              <td className={cn(TD, "font-semibold text-slate-900")}>{row.name}</td>
+              <td className={cn(TD, "whitespace-pre-wrap")}>{row.remarks}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+
+      {/* D: Service Hours + Manpower + E: Time Logs */}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <InfoPanel
+          title="D. Service Hours & Manpower"
+          cols={1}
+          items={[
+            ["Time Started", r.timeStarted],
+            ["Time Completed", r.timeCompleted],
+            ["Total Duration", duration ? `${duration.label}${duration.overnight ? " (overnight)" : ""}` : ""],
+            [
+              "Performed by",
+              crew.length ? (
+                <span className="inline-flex flex-wrap gap-1">
+                  {crew.map((name, idx) => (
+                    <span key={name} className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-semibold">
+                      {idx + 1}. {name}
+                    </span>
+                  ))}
+                </span>
+              ) : "",
+            ],
+          ]}
+        />
+        <InfoPanel
+          title="E. Time Logs (System Auto-Fill)"
+          cols={1}
+          items={[
+            ["Logged Time", r.loggedAt ? fmtDateTime(r.loggedAt) : "—"],
+            ["Logged By", r.loggedByName || r.preparedBy || "—"],
+            ["Report No.", r.reportNumber],
+            ["Service Date", fmtDate(r.serviceDate)],
+          ]}
+        />
+      </div>
+
+      {r.overallRemarks && <NoteBox title="Additional Notes / Overall Remarks">{r.overallRemarks}</NoteBox>}
+
+      {/* F. Signatories (with e-signature support on Approved by) */}
+      <section className="print-avoid-break mt-8">
+        <div className="grid grid-cols-2 gap-12">
+          <div className="text-center">
+            <div className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Prepared by</div>
+            <div className="mt-2 flex h-[56px] items-end justify-center border-b border-slate-900 pb-1 text-[11px] font-semibold uppercase">
+              {r.preparedBy}
+            </div>
+            <div className="mt-1 text-[8.5px] text-slate-500">Signature over printed name · Current User Account</div>
+            <div className="mt-3 flex items-end gap-1 text-[8.5px] text-slate-500">
+              Date:<span className="flex-1 border-b border-slate-400" />
+            </div>
+          </div>
+
+          <div className="text-center">
+            <div className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Approved by</div>
+            <div className="relative mt-2 flex h-[56px] flex-col items-center justify-end border-b border-slate-900 pb-1">
+              {r.approvedSignature && (
+                <img
+                  src={r.approvedSignature}
+                  alt="Approver e-signature"
+                  className="pointer-events-none mb-0.5 max-h-[38px] max-w-[180px] object-contain"
+                />
+              )}
+              <span className="text-[11px] font-semibold uppercase leading-none">{r.approvedByName}</span>
+            </div>
+            <div className="mt-1 text-[8.5px] text-slate-500">
+              {r.approvedSignature ? "Digitally signed · Authorized Approver" : "Signature over printed name · Authorized Approver"}
+            </div>
+            <div className="mt-3 flex items-end gap-1 text-[8.5px] text-slate-500">
+              Date:<span className="flex-1 border-b border-slate-400" />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <Footer />
     </PrintShell>
   );
