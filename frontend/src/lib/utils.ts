@@ -76,11 +76,12 @@ export function uid(): string {
 }
 
 /** Reference numbers in the formats the original forms produced. */
-export function refNumber(prefix: "LB" | "PM" | "MTR", d = new Date()): string {
+export function refNumber(prefix: "LB" | "PM" | "MTR" | "SR", d = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   const date = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
   const time = `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   if (prefix === "LB") return `LB-${date}-${time}`;
+  if (prefix === "SR") return `SR-${date}-${time}`;
   if (prefix === "PM") return `PM-${date}${time}`;
   return `MTR${date}${time}`;
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardCheck, Gauge, Images, LayoutDashboard, Plus, Store, Wrench, Zap,
+  AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, ClipboardCheck, FileText, Gauge, Images, LayoutDashboard, Plus, Store, Wrench, Zap,
 } from "lucide-react";
 import { motion } from "motion/react";
 import type { ComponentType, ReactNode } from "react";
@@ -219,6 +219,7 @@ export function DashboardPage() {
             </motion.div>
 
             <motion.div variants={item} className="space-y-3">
+              <ModuleTile to="/service-reports" icon={FileText} label="Service Reports" count={data.counts.serviceReports ?? 0} />
               <ModuleTile to="/load-balancing" icon={Gauge} label="Load Balancing" count={data.counts.loadBalancing} art={<Meter className="h-8 w-10" label="" />} />
               <ModuleTile to="/megger" icon={Zap} label="Megger / IR Tests" count={data.counts.meggerTests} />
               <ModuleTile to="/checklists" icon={ClipboardCheck} label="PM Checklists" count={data.counts.checklists} art={<ChecklistBoard className="h-9 w-8" items={3} />} />

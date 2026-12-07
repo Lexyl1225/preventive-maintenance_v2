@@ -19,6 +19,7 @@ from sqlalchemy import (
     Time,
     func,
 )
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from app.db import Base, TimestampMixin
@@ -558,3 +559,90 @@ class StoreListShare(Base):
 
     store_list: Mapped[StoreList] = relationship(back_populates="shares")
     user: Mapped[User] = relationship(foreign_keys=[user_id], lazy="joined")
+
+
+class ServiceReport(RecordMixin, Base):
+    """Electrical Service Report: specific & general services, hours, manpower, time logs, signatories, and soft-delete Trash."""
+
+    __tablename__ = "service_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    report_number: Mapped[str] = mapped_column(String(100), index=True)
+    service_date: Mapped[date] = mapped_column(Date, index=True)
+    branch_name: Mapped[str | None] = mapped_column(String(255))
+    branch_code: Mapped[str | None] = mapped_column(String(100), index=True)
+    company: Mapped[str | None] = mapped_column(String(255))
+    location: Mapped[str | None] = mapped_column(String(255))
+
+    # A. Specific Electrical Services
+    # {installReplaceRepair: {enabled, actions, items, othersText}, rewiring: {enabled, items, othersText}, others: {enabled, text}}
+    specific_services: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+    # B. General Services
+    # {preventiveMaintenance: {checklist, loadBalancing, meggerTest}, troubleshooting: {powerSupplyCircuit, lightingCircuit, cctvCat6Cable, smdLedStrips, others}}
+    general_services: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
+
+    # C. Service Hours (12-hour format with AM/PM, e.g. "08:30 AM")
+    time_started: Mapped[str | None] = mapped_column(String(20))
+    time_completed: Mapped[str | None] = mapped_column(String(20))
+
+    # D. Manpower (1–4 technicians, stored as "Name A / Name B")
+    performed_by: Mapped[str | None] = mapped_column(String(500))
+
+    # E. Time Logs (auto-filled on creation)
+    logged_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), index=True)
+    logged_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    # F. Signatories
+    prepared_by: Mapped[str | None] = mapped_column(String(255))
+    approved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    approved_by_name: Mapped[str | None] = mapped_column(String(255))
+    approved_signature: Mapped[str | None] = mapped_column(Text().with_variant(MEDIUMTEXT(), "mysql"))
+
+    overall_remarks: Mapped[str | None] = mapped_column(Text)
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    logged_by: Mapped[User | None] = relationship(foreign_keys=[logged_by_id], lazy="joined")
+    approved_by_user: Mapped[User | None] = relationship(foreign_keys=[approved_by_user_id], lazy="joined")
+    deleted_by: Mapped[User | None] = relationship(foreign_keys=[deleted_by_id], lazy="joined")
+
+    @property
+    def logged_by_name(self) -> str | None:
+        u = self.logged_by
+        return (u.full_name or u.email) if u else self.created_by_name
+
+    @property
+    def deleted_by_name(self) -> str | None:
+        u = self.deleted_by
+        return (u.full_name or u.email) if u else None
+
+    @property
+    def has_signature(self) -> bool:
+        return bool(self.approved_signature)
+
+    @property
+    def service_tags(self) -> list[str]:
+        tags: list[str] = []
+        spec = self.specific_services or {}
+        if (spec.get("installReplaceRepair") or {}).get("enabled"):
+            tags.append("Install / Replace / Repair")
+        if (spec.get("rewiring") or {}).get("enabled"):
+            tags.append("Re-wiring")
+        if (spec.get("others") or {}).get("enabled"):
+            tags.append("Other Electrical")
+
+        gen = self.general_services or {}
+        pm = gen.get("preventiveMaintenance") or {}
+        if (pm.get("checklist") or {}).get("enabled"):
+            tags.append("PM Checklist")
+        if (pm.get("loadBalancing") or {}).get("enabled"):
+            tags.append("Load Balancing")
+        if (pm.get("meggerTest") or {}).get("enabled"):
+            tags.append("Megger Test")
+
+        ts = gen.get("troubleshooting") or {}
+        if any((ts.get(k) or {}).get("enabled") for k in (
+            "powerSupplyCircuit", "lightingCircuit", "cctvCat6Cable", "smdLedStrips", "others"
+        )):
+            tags.append("Troubleshooting")
+        return tags

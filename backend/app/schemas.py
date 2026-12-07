@@ -821,3 +821,160 @@ class IdsIn(InModel):
 class UploadLimitsOut(CamelModel):
     max_bytes: int
     allowed_extensions: list[str]
+
+
+# ───────────────────────────── Service reports ─────────────────────────────
+
+_TIME_12H_RE = re.compile(r"^(0?[1-9]|1[0-2]):[0-5]\d\s?(AM|PM)$", re.IGNORECASE)
+_SIG_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$")
+
+
+def _normalize_time_12h(v: Any) -> Any:
+    v = _blank_to_none(v)
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise ValueError("Time must be in 12-hour format (e.g. 08:30 AM).")
+    s = v.strip().upper()
+    m = _TIME_12H_RE.match(s)
+    if not m:
+        raise ValueError("Time must be in 12-hour format with AM/PM (e.g. 08:30 AM).")
+    hh_mm, meridiem = s[:-2].strip(), s[-2:]
+    hh, mm = hh_mm.split(":")
+    return f"{int(hh):02d}:{mm} {meridiem}"
+
+
+Time12H = Annotated[str | None, BeforeValidator(_normalize_time_12h)]
+
+
+class InstallReplaceRepairIn(InModel):
+    enabled: bool = False
+    actions: Annotated[list[Literal["Installation", "Replacement", "Repair"]], Field(max_length=3)] = []
+    items: Annotated[list[Annotated[str, StringConstraints(max_length=100)]], Field(max_length=20)] = []
+    others_text: S(500) = None
+
+
+class RewiringIn(InModel):
+    enabled: bool = False
+    items: Annotated[list[Annotated[str, StringConstraints(max_length=100)]], Field(max_length=20)] = []
+    others_text: S(500) = None
+
+
+class SpecificOthersIn(InModel):
+    enabled: bool = False
+    text: S(1000) = None
+
+
+class SpecificServicesIn(InModel):
+    install_replace_repair: InstallReplaceRepairIn = Field(default_factory=InstallReplaceRepairIn)
+    rewiring: RewiringIn = Field(default_factory=RewiringIn)
+    others: SpecificOthersIn = Field(default_factory=SpecificOthersIn)
+
+
+class PmReferenceIn(InModel):
+    enabled: bool = False
+    record_id: OptInt = None
+    ref_number: S(120) = None
+    label: S(255) = None
+
+
+class PreventiveMaintenanceIn(InModel):
+    checklist: PmReferenceIn = Field(default_factory=PmReferenceIn)
+    load_balancing: PmReferenceIn = Field(default_factory=PmReferenceIn)
+    megger_test: PmReferenceIn = Field(default_factory=PmReferenceIn)
+
+
+class TroubleshootingOptionIn(InModel):
+    enabled: bool = False
+    remarks: S(2000) = None
+
+
+class TroubleshootingOthersIn(TroubleshootingOptionIn):
+    label: S(255) = None
+
+
+class TroubleshootingIn(InModel):
+    power_supply_circuit: TroubleshootingOptionIn = Field(default_factory=TroubleshootingOptionIn)
+    lighting_circuit: TroubleshootingOptionIn = Field(default_factory=TroubleshootingOptionIn)
+    cctv_cat6_cable: TroubleshootingOptionIn = Field(default_factory=TroubleshootingOptionIn)
+    smd_led_strips: TroubleshootingOptionIn = Field(default_factory=TroubleshootingOptionIn)
+    others: TroubleshootingOthersIn = Field(default_factory=TroubleshootingOthersIn)
+
+
+class GeneralServicesIn(InModel):
+    preventive_maintenance: PreventiveMaintenanceIn = Field(default_factory=PreventiveMaintenanceIn)
+    troubleshooting: TroubleshootingIn = Field(default_factory=TroubleshootingIn)
+
+
+class ServiceReportIn(InModel):
+    report_number: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    service_date: Annotated[date, BeforeValidator(_parse_date)]
+    branch_name: S(255) = None
+    branch_code: S(100) = None
+    company: S(255) = None
+    location: S(255) = None
+    specific_services: SpecificServicesIn = Field(default_factory=SpecificServicesIn)
+    general_services: GeneralServicesIn = Field(default_factory=GeneralServicesIn)
+    time_started: Time12H = None
+    time_completed: Time12H = None
+    performed_by: S(500) = None
+    prepared_by: S(255) = None
+    approved_by_user_id: OptInt = None
+    approved_by_name: S(255) = None
+    approved_signature: OptStr = None
+    overall_remarks: S(10000) = None
+
+    @field_validator("approved_signature")
+    @classmethod
+    def _valid_signature(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if len(v) > 500_000:
+            raise ValueError("Signature image is too large (max 350 KB).")
+        if not _SIG_DATA_URL_RE.match(v):
+            raise ValueError("Signature must be a PNG, JPEG, or WebP image.")
+        return v
+
+    @field_validator("performed_by")
+    @classmethod
+    def _max_four_techs(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        parts = [p.strip() for p in v.split("/") if p.strip()]
+        if len(parts) > 4:
+            raise ValueError("At most 4 electricians/technicians can be listed.")
+        return " / ".join(parts) or None
+
+
+class ApproverOut(CamelModel):
+    id: int
+    full_name: str | None
+    email: str
+
+
+class ServiceReportSummaryOut(RecordMeta):
+    report_number: str
+    service_date: date
+    branch_name: str | None
+    branch_code: str | None
+    company: str | None
+    location: str | None
+    time_started: str | None
+    time_completed: str | None
+    performed_by: str | None
+    logged_at: datetime
+    logged_by_name: str | None = None
+    prepared_by: str | None
+    approved_by_user_id: int | None
+    approved_by_name: str | None
+    has_signature: bool = False
+    service_tags: list[str] = []
+    saved_at: datetime | None
+    deleted_by_name: str | None = None
+
+
+class ServiceReportOut(ServiceReportSummaryOut):
+    specific_services: dict[str, Any] | None
+    general_services: dict[str, Any] | None
+    approved_signature: str | None
+    overall_remarks: str | None

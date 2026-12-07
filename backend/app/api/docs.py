@@ -67,6 +67,9 @@ TAGS: list[dict[str, Any]] = [
     {"name": "checklists", "description": "PM checklists, by category, with ok / not ok / n/a results per item."},
     {"name": "bill-of-materials", "description": "Bills of Materials raised from a PM checklist: edit, finalize (which "
                                     "e-mails the PDF to the store) and download the PDF."},
+    {"name": "service-reports", "description": "Electrical Service Reports covering specific electrical work, "
+                                               "preventive maintenance references, troubleshooting, hours, manpower, "
+                                               "time logs, signatories with e-signature, and Trash soft-delete."},
     {"name": "store-lists", "description": "Store lists. Admins see every list; regular users see only "
                                            "the lists shared with them."},
     {"name": "stats", "description": "Dashboard figures and per-technician counts."},

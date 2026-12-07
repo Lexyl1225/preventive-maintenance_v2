@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity, ArrowLeftRight, BarChart3, BookOpen, ClipboardCheck, ExternalLink, FolderKanban, Gauge, Images, KeyRound, LayoutDashboard,
+  Activity, ArrowLeftRight, BarChart3, BookOpen, ClipboardCheck, ExternalLink, FileText, FolderKanban, Gauge, Images, KeyRound, LayoutDashboard,
   LogOut, Menu, Moon, RotateCw, ScrollText, Store, Sun, UserCog, Users, Wrench, X, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -29,6 +29,7 @@ const NAV: Array<{ heading: string; items: NavItem[]; admin?: boolean }> = [
     { to: "/uploads", label: "Photos & Videos", icon: Images },
   ] },
   { heading: "Tests & Reports", items: [
+    { to: "/service-reports", label: "Service Report", icon: FileText },
     { to: "/load-balancing", label: "Load Balancing", icon: Gauge },
     { to: "/megger", label: "Megger Tests", icon: Zap },
     { to: "/checklists", label: "PM Checklists", icon: ClipboardCheck },

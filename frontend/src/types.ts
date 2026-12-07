@@ -291,6 +291,92 @@ export interface StoreListRecord extends StoreListSummary {
   snapshot: StoreSnapshot | null;
 }
 
+// ── Service reports ──
+export type IrrAction = "Installation" | "Replacement" | "Repair";
+
+export interface SpecificServices {
+  installReplaceRepair: {
+    enabled: boolean;
+    actions: IrrAction[];
+    items: string[];
+    othersText: string;
+  };
+  rewiring: {
+    enabled: boolean;
+    items: string[];
+    othersText: string;
+  };
+  others: {
+    enabled: boolean;
+    text: string;
+  };
+}
+
+export interface PmReference {
+  enabled: boolean;
+  recordId: number | null;
+  refNumber: string;
+  label: string;
+}
+
+export interface TroubleshootingOption {
+  enabled: boolean;
+  remarks: string;
+}
+
+export interface TroubleshootingOthersOption extends TroubleshootingOption {
+  label: string;
+}
+
+export interface GeneralServices {
+  preventiveMaintenance: {
+    checklist: PmReference;
+    loadBalancing: PmReference;
+    meggerTest: PmReference;
+  };
+  troubleshooting: {
+    powerSupplyCircuit: TroubleshootingOption;
+    lightingCircuit: TroubleshootingOption;
+    cctvCat6Cable: TroubleshootingOption;
+    smdLedStrips: TroubleshootingOption;
+    others: TroubleshootingOthersOption;
+  };
+}
+
+export interface Approver {
+  id: number;
+  fullName: string | null;
+  email: string;
+}
+
+export interface ServiceReportSummary extends RecordMeta {
+  reportNumber: string;
+  serviceDate: string;
+  branchName: string | null;
+  branchCode: string | null;
+  company: string | null;
+  location: string | null;
+  timeStarted: string | null;
+  timeCompleted: string | null;
+  performedBy: string | null;
+  loggedAt: string;
+  loggedByName: string | null;
+  preparedBy: string | null;
+  approvedByUserId: number | null;
+  approvedByName: string | null;
+  hasSignature: boolean;
+  serviceTags: string[];
+  savedAt: string | null;
+  deletedByName: string | null;
+}
+
+export interface ServiceReportRecord extends ServiceReportSummary {
+  specificServices: SpecificServices | null;
+  generalServices: GeneralServices | null;
+  approvedSignature: string | null;
+  overallRemarks: string | null;
+}
+
 // ── Uploads ──
 export interface Upload {
   id: number;
@@ -312,7 +398,7 @@ export interface Bucket {
   count: number;
 }
 export interface Dashboard {
-  counts: Record<"maintenance" | "maintenanceArchived" | "loadBalancing" | "meggerTests" | "checklists" | "storeLists" | "uploads", number>;
+  counts: Record<"maintenance" | "maintenanceArchived" | "loadBalancing" | "meggerTests" | "checklists" | "serviceReports" | "storeLists" | "uploads", number>;
   overdue: number;
   dueSoon: number;
   completedThisMonth: number;
