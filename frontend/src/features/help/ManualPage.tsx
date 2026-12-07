@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, Archive, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, Gauge, HelpCircle, Images, Info, KeyRound,
+  AlertTriangle, Archive, BarChart3, BookOpen, CheckCircle2, ClipboardCheck, FileText, Gauge, HelpCircle, Images, Info, KeyRound,
   LayoutDashboard, Lightbulb, LogIn, Printer, Search, ShieldCheck, Store, Trash2, UserCog, Users, Wrench, Zap,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -130,7 +130,7 @@ const CHAPTERS: ChapterDef[] = [
     id: "getting-started", title: "Getting started", icon: LogIn,
     summary: "What the system does, how to sign in, and how the screen is laid out.",
     body: <>
-      <P>The <b>EPM System</b> (Electrical Preventive Maintenance) is where the team records every inspection, repair and electrical test across all branches: PM records with photo and video evidence, load balancing tests, megger (insulation resistance) tests, PM checklists and store lists. Everything is saved to the company server, so it is the same on every computer and phone.</P>
+      <P>The <b>EPM System</b> (Electrical Preventive Maintenance) is where the team records every inspection, repair and electrical test across all branches: PM records with photo and video evidence, service reports, load balancing tests, megger (insulation resistance) tests, PM checklists and store lists. Everything is saved to the company server, so it is the same on every computer and phone.</P>
 
       <H3>Signing in</H3>
       <Steps>{[
@@ -159,7 +159,7 @@ const CHAPTERS: ChapterDef[] = [
         ["Your name (top right)", <><Ui>Account & password</Ui> and <Ui>Sign out</Ui>.</>],
         ["Notifications (top right)", "Short messages confirming saves or explaining errors. Some include an Undo button."],
       ]} />
-      <Callout kind="tip">New forms (PM checklist, load balancing, megger test, store list) <b>auto-save a draft</b> on your device as you type. If the browser closes, open <Ui>New</Ui> again and your draft is still there.</Callout>
+      <Callout kind="tip">New forms (service report, PM checklist, load balancing, megger test, store list) <b>auto-save a draft</b> on your device as you type. If the browser closes, open <Ui>New</Ui> again and your draft is still there.</Callout>
     </>,
   },
   {
@@ -167,8 +167,10 @@ const CHAPTERS: ChapterDef[] = [
     summary: "There are two roles: User and Admin. This is what each can do.",
     body: <>
       <RefTable head={["Action", "User", "Admin"]} rows={[
-        ["View dashboard, PM records, tests, checklists, performance", <Yes />, <Yes />],
-        ["Create and edit PM records, load balancing, megger tests, checklists", <Yes />, <Yes />],
+        ["View dashboard, PM records, service reports, tests, checklists, performance", <Yes />, <Yes />],
+        ["Create and edit PM records, service reports, load balancing, megger tests, checklists", <Yes />, <Yes />],
+        ["Move a service report to Trash", <Yes />, <Yes />],
+        ["Restore a service report from Trash", <No />, <Yes />],
         ["Attach photos and videos; move uploads to the trash", <Yes />, <Yes />],
         ["Print and export (CSV)", <Yes />, <Yes />],
         ["Create, edit, finalize and e-mail a Bill of Materials", <Yes />, <Yes />],
@@ -176,7 +178,7 @@ const CHAPTERS: ChapterDef[] = [
         ["View and edit store lists", "Only lists shared with them", "All"],
         ["Create store lists and choose who they're shared with", <No />, <Yes />],
         ["Archive and unarchive records", <No />, <Yes />],
-        ["Delete records, view deleted items and restore them", <No />, <Yes />],
+        ["Delete other records, view deleted items and restore them", <No />, <Yes />],
         ["Permanently delete files from the trash", <No />, <Yes />],
         ["Manage users and read the audit log", <No />, <Yes />],
         ["Create and revoke API keys", <No />, <Yes />],
@@ -228,7 +230,7 @@ const CHAPTERS: ChapterDef[] = [
         ["View (eye)", "Opens the full record, including attachments."],
         ["Edit (pencil)", "Change any field."],
         ["Attach (upload arrow)", "Add photos or videos as evidence (see Chapter 5)."],
-        ["Archive (box) — admin", "Moves the record to the Archive (see Chapter 11)."],
+        ["Archive (box) — admin", "Moves the record to the Archive (see Chapter 12)."],
         ["Delete (bin) — admin", "Moves the record to deleted items. An admin can restore it."],
       ]} />
 
@@ -272,6 +274,61 @@ const CHAPTERS: ChapterDef[] = [
       ]} />
       <Callout kind="note">A crew of 2–4 people counts as one team, regardless of name order. Each person is also credited individually for every record they worked on, whether solo or in a crew. Archived records still count here.</Callout>
       <P><Ui>Print</Ui> produces a one-page summary, including the podium bars and charts.</P>
+    </>,
+  },
+  {
+    id: "service-reports", title: "Service reports", icon: FileText,
+    summary: "Document field electrical work, attach PM references, log service hours and crew, and collect e-signed approvals.",
+    body: <>
+      <P>Open <b>Service Report</b> under <b>Tests &amp; Reports</b> in the sidebar (<Path>/service-reports</Path>). Use it to record electrical installations, repairs, re-wiring, preventive maintenance references, and troubleshooting done during a site visit.</P>
+
+      <Steps title="Creating a service report">{[
+        <>Click <Ui>New Service Report</Ui>. A unique report number (<Path>SR-…</Path>) and today's date are filled in automatically; edit them if needed.</>,
+        <>Fill in <b>Report &amp; Site Information</b>: branch name, branch code, company, and location.</>,
+        <>Select all applicable work under <b>A. Specific Electrical Services</b> and/or <b>B. General Services</b> (at least one service must be selected before saving).</>,
+        <>Set <b>C. Service Hours</b> (Time Started and Time Completed in 12-hour AM/PM format) and pick <b>1 to 4 Electricians / Technicians</b> under <b>D. Manpower</b>.</>,
+        <>Review the auto-filled <b>E. Time Logs</b> and complete <b>F. Signatories</b> (choose an approver and optionally attach an e-signature).</>,
+        <>Click <Ui>Save report</Ui>. You can also click <Ui>Print</Ui> at any time to preview the A4 printout — even before saving.</>,
+      ]}</Steps>
+
+      <H3>A. Specific Electrical Services</H3>
+      <P>Tick one or more categories to expand their sub-options:</P>
+      <RefTable head={["Category", "Sub-options"]} rows={[
+        ["Installation / Replacement / Repair", <>Optionally tag the action type (<i>Installation</i>, <i>Replacement</i>, <i>Repair</i>), then pick from <b>Panel Board</b>, <b>Switch</b>, <b>Circuit Breaker</b>, <b>Rough-ins</b>, <b>Domelight</b>, <b>Downlight</b>, or <b>Others</b> (opens a free-text input).</>],
+        ["Re-wiring", <>Pick from <b>Power Lines</b>, <b>Switch Lines</b>, <b>Power &amp; Switch Lines</b>, or <b>Others</b> (opens a free-text input).</>],
+        ["Others", "Free-text field for any other specific electrical work performed."],
+      ]} />
+
+      <H3>B. General Services</H3>
+      <Bullets items={[
+        <><b>Preventive Maintenance:</b> tick <b>Checklist</b> (<Path>/checklists</Path>), <b>Full Load Test / Load Balancing</b> (<Path>/load-balancing</Path>), or <b>Megger Test</b> (<Path>/megger</Path>) to search and attach an existing report's reference number, or type a reference manually. Once attached, click <Ui>Open record</Ui> to inspect it or <Ui>Copy site info</Ui> to fill in the Service Report's branch, company, and location automatically.</>,
+        <><b>Troubleshooting:</b> tick any combination of <b>Power Supply Circuit</b>, <b>Lighting Circuit</b>, <b>CCTV Cat6 Cable</b>, <b>SMD LED Strips</b>, or <b>Others</b>. Each selected item reveals its own <b>Remarks</b> field for findings and corrective action (and <i>Others</i> includes a specification field).</>,
+      ]} />
+
+      <H3>C. Service Hours &amp; D. Manpower</H3>
+      <Bullets items={[
+        <><b>Time Started &amp; Time Completed:</b> choose hour, minute, and <Ui>AM</Ui> / <Ui>PM</Ui>, or click <Ui>Now</Ui> to stamp the current time. The total service duration (including overnight work) is calculated automatically.</>,
+        <><b>Performed by:</b> pick <b>1 to 4</b> technicians from the quick-pick list, or type an unlisted name and click <Ui>Add</Ui>.</>,
+      ]} />
+
+      <H3>E. Time Logs &amp; F. Signatories</H3>
+      <Bullets items={[
+        <><b>Time Logs (automatic):</b> <b>Logged time</b> (exact server timestamp) and <b>Logged by</b> (your signed-in account) are filled in automatically when the report is saved and stay preserved on later edits.</>,
+        <><b>Prepared by (automatic):</b> populated from your current user account.</>,
+        <><b>Approved by:</b> select an active <b>administrator account</b> from the dropdown, or choose <i>Other / Free-text name…</i> to type an approver's name.</>,
+        <><b>E-signature (optional):</b> tick <Ui>Add e-signature</Ui> to either <Ui>Draw</Ui> a signature with mouse, touch, or stylus, or <Ui>Upload image</Ui> (PNG, JPEG, or WebP). Use <Ui>Redraw / Replace</Ui> or <Ui>Remove</Ui> to update it. The signature prints cleanly above the approver's name on the A4 report.</>,
+      ]} />
+
+      <H3>Editing, Trash folder &amp; restoring</H3>
+      <P>Every saved report can be opened to edit, printed, or moved to Trash:</P>
+      <RefTable head={["Action", "How it works"]} rows={[
+        ["Edit a report", <>Click a row or its <b>pencil</b> icon, update any field, and click <Ui>Save changes</Ui>.</>],
+        ["Move to Trash (soft delete)", <>Click the <b>trash</b> icon on a row or <Ui>Delete</Ui> inside the editor. The report leaves the main list and moves into the <Ui>Trash</Ui> folder with who deleted it and when.</>],
+        ["View Trash", <>Switch the folder toggle at the top of <b>Service Reports</b> from <Ui>Service Reports</Ui> to <Ui>Trash</Ui>. Reports in Trash are read-only (you can still view and print them).</>],
+        ["Restore from Trash (admin)", <>In the <Ui>Trash</Ui> folder, click <Ui>Restore</Ui> on the row (or open the report and click <Ui>Restore from Trash</Ui>). It returns to the main Service Report folder and becomes editable again.</>],
+      ]} />
+      <Callout kind="admin">Any signed-in user can move a Service Report to Trash, while <b>only administrators</b> can restore reports from Trash back to the main folder.</Callout>
+      <Callout kind="tip">Keep an eye on the <b>Report Summary</b> card on the right while filling out a report — it tracks selected services, duration, crew count, and whether an e-signature is attached, and offers a one-click <Ui>Preview &amp; Print A4</Ui> button.</Callout>
     </>,
   },
   {
@@ -435,7 +492,7 @@ const CHAPTERS: ChapterDef[] = [
     id: "deleted", title: "Deleted items", icon: Trash2, admin: true,
     summary: "Nothing is lost by accident: deleted records can be restored.",
     body: <>
-      <P>When an administrator deletes a record, it's moved out of sight, not erased. To find it, tick <Ui>Show deleted records</Ui> (PM Records) or <Ui>Deleted</Ui> (other lists), then click <Ui>Restore</Ui> on the row.</P>
+      <P>When an administrator deletes a record, it's moved out of sight, not erased. To find it, tick <Ui>Show deleted records</Ui> (PM Records) or <Ui>Deleted</Ui> (other lists), then click <Ui>Restore</Ui> on the row. For <b>Service Reports</b>, switch to the <Ui>Trash</Ui> folder tab at the top of the page and click <Ui>Restore</Ui>.</P>
       <Callout kind="note">A deleted record that was archived goes back to the Archive when restored.</Callout>
       <Callout kind="warn">The only permanent action in the system is <Ui>Delete forever</Ui> on files in the Photos & Videos trash.</Callout>
     </>,
@@ -446,6 +503,7 @@ const CHAPTERS: ChapterDef[] = [
     body: <>
       <RefTable head={["Where", "What you get"]} rows={[
         ["PM Records → Print / Export CSV", "Landscape list report of the current filters / spreadsheet"],
+        ["Service Report → Print", "A4 portrait report with all selected services, PM references, troubleshooting remarks, hours, crew, time logs and e-signed signatories"],
         ["Load balancing → Print", "Signed test report with the loads table, kVA and summary"],
         ["Megger test → Print / CSV", "IR test report with pass/fail per circuit / readings spreadsheet"],
         ["PM checklist → Print", "Branch checklist with findings and sign-off"],
@@ -519,7 +577,9 @@ const CHAPTERS: ChapterDef[] = [
         ["I was signed out unexpectedly", <>Sessions end after 7 days (30 with <i>Keep me signed in</i>), or when your password is changed. Sign in again.</>],
         ["My upload was rejected", "Check the file type and size (95 MB maximum). Photos from phones are usually JPG or HEIC; set the camera to JPG (“Most compatible”) if needed."],
         ["I lost what I was typing", <>New forms keep a draft on this device. Open <Ui>New</Ui> again on the same browser.</>],
-        ["The printout has no colours", <>Tick <b>Background graphics</b> in the print window (Chapter 13).</>],
+        ["The printout has no colours", <>Tick <b>Background graphics</b> in the print window (Chapter 14).</>],
+        ["I can't edit a Service Report / it says In Trash", <>The report was soft-deleted into the <Ui>Trash</Ui> folder. Ask an administrator to click <Ui>Restore</Ui> so it returns to the main folder.</>],
+        ["I can't save my Service Report", <>Make sure the report number, service date, and at least one service under Section A or Section B are filled in (plus any required <i>Others</i> description).</>],
         ["Locked out after wrong passwords", <>Wait 15 minutes, or use <Ui>Forgot password?</Ui>.</>],
         ["The BOM section doesn't appear on my checklist", <>It appears only after at least one item is marked <b>NOT OK</b>. For a saved checklist, use <Ui>Create Bill of Materials</Ui> in its <b>Bill of Materials</b> card.</>],
         ["The store didn't get the BOM e-mail", <>Check the store e-mail on the BOM page and ask them to look in spam. If the <b>Status</b> panel shows a red error under <i>E-mailed to store</i>, fix the address and click <Ui>Resend</Ui>, or copy the link from the result window into a message yourself.</>],
@@ -543,11 +603,13 @@ const CHAPTERS: ChapterDef[] = [
         ["Megger / IR test", "Insulation resistance test in megaohms (MΩ). A pass needs ≥ 350 MΩ here."],
         ["Main / Sat", "Main branch / satellite branch in the store list counts."],
         ["Redemption", "Branches with a redemption counter. Excluded per store with No redm."],
-        ["BOM", "Bill of Materials: the list of parts and materials needed to fix a checklist's NOT OK items (Chapter 9)."],
+        ["BOM", "Bill of Materials: the list of parts and materials needed to fix a checklist's NOT OK items (Chapter 10)."],
+        ["Service Report", "A printable A4 field report documenting specific electrical services, attached PM references, troubleshooting remarks, hours, crew, time logs and e-signed approvals (Chapter 7)."],
+        ["E-signature", "A drawn or uploaded signature image attached to a Service Report's Approved by block and embedded in the A4 printout."],
         ["Draft / Finalized", "A draft BOM can still change and prints with a DRAFT watermark. A finalized BOM is the official copy sent to the store."],
         ["Revision", "Each time a BOM is finalized again after changes, its revision number goes up (Rev 1, Rev 2…)."],
         ["Secure link", "A private download link to the BOM PDF, e-mailed to the store. It works without signing in and expires after 30 days."],
-        ["Archive", "Closed-out, read-only records kept for history (Chapter 11)."],
+        ["Archive", "Closed-out, read-only records kept for history (Chapter 12)."],
         ["Audit log", "The permanent record of who did what, and when."],
       ]} />
     </>,
@@ -556,7 +618,7 @@ const CHAPTERS: ChapterDef[] = [
 
 /* ───────────────────────────── Page ───────────────────────────── */
 
-const EDITION = "November 2026";
+const EDITION = "December 2026";
 
 export function ManualPage() {
   const [active, setActive] = useState(CHAPTERS[0].id);
