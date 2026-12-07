@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.api.docs import API_DESCRIPTION, COMMON_RESPONSES, SWAGGER_UI_PARAMETERS, TAGS
-from app.api.v1 import api_keys, auth, maintenance, project_tracker, stats, uploads, users
+from app.api.v1 import api_keys, auth, maintenance, project_tracker, service_reports, stats, uploads, users
 from app.api.v1 import boms, store_lists
 from app.api.v1.documents import checklist_router, load_balancing_router, megger_router
 from app.core.config import get_settings
@@ -62,8 +62,8 @@ def create_app() -> FastAPI:
 
     v1 = APIRouter(prefix="/api/v1", responses=COMMON_RESPONSES)
     for r in (auth.router, maintenance.router, uploads.router, load_balancing_router, megger_router,
-              checklist_router, boms.router, store_lists.router, stats.router, project_tracker.router,
-              users.router, api_keys.router):
+              checklist_router, boms.router, service_reports.router, store_lists.router, stats.router,
+              project_tracker.router, users.router, api_keys.router):
         v1.include_router(r)
     app.include_router(v1)
 
