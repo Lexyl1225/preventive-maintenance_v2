@@ -3,6 +3,7 @@ import type {
   GeneralServices,
   IrrAction,
   PmReference,
+  PmReferenceItem,
   ServiceReportRecord,
   SpecificServices,
 } from "@/types";
@@ -58,12 +59,51 @@ export interface ServiceReportForm {
   loggedByName?: string | null;
 }
 
-const emptyPmRef = (): PmReference => ({
-  enabled: false,
+export const MAX_PM_REFERENCES = 25;
+
+export const emptyPmRefItem = (): PmReferenceItem => ({
   recordId: null,
   refNumber: "",
   label: "",
 });
+
+const emptyPmRef = (): PmReference => ({
+  enabled: false,
+  items: [emptyPmRefItem()],
+  recordId: null,
+  refNumber: "",
+  label: "",
+});
+
+/** Sync legacy top-level fields (`recordId`, `refNumber`, `label`) from `items`. */
+export function syncPmReference(ref: PmReference): PmReference {
+  const items = ref.items.length > 0 ? ref.items : [emptyPmRefItem()];
+  const first = items.find((it) => it.recordId !== null || it.refNumber.trim() !== "") ?? items[0];
+  return {
+    ...ref,
+    items,
+    recordId: first?.recordId ?? null,
+    refNumber: first?.refNumber ?? "",
+    label: first?.label ?? "",
+  };
+}
+
+/** Extract all normalized reference entries for display/printing (ignoring empty placeholder rows). */
+export function pmReferenceItems(ref?: Partial<PmReference> | null): PmReferenceItem[] {
+  if (!ref?.enabled) return [];
+  const rawList = Array.isArray(ref.items) && ref.items.length > 0
+    ? ref.items
+    : (ref.recordId != null || ref.refNumber || ref.label)
+      ? [{ recordId: ref.recordId ?? null, refNumber: str(ref.refNumber), label: str(ref.label) }]
+      : [];
+  return rawList
+    .map((it) => ({
+      recordId: it?.recordId ?? null,
+      refNumber: str(it?.refNumber).trim(),
+      label: str(it?.label).trim(),
+    }))
+    .filter((it) => it.recordId !== null || it.refNumber !== "" || it.label !== "");
+}
 
 export function emptySpecificServices(): SpecificServices {
   return {
@@ -140,12 +180,24 @@ export function normalizeGeneralServices(raw?: Partial<GeneralServices> | null):
   if (!raw) return base;
   const pm = raw.preventiveMaintenance;
   const ts = raw.troubleshooting;
-  const normRef = (r?: Partial<PmReference> | null): PmReference => ({
-    enabled: !!r?.enabled,
-    recordId: r?.recordId ?? null,
-    refNumber: str(r?.refNumber),
-    label: str(r?.label),
-  });
+  const normRef = (r?: Partial<PmReference> | null): PmReference => {
+    const rawItems = Array.isArray(r?.items) && r.items.length > 0
+      ? r.items.map((it) => ({
+          recordId: it?.recordId ?? null,
+          refNumber: str(it?.refNumber),
+          label: str(it?.label),
+        }))
+      : (r?.recordId != null || r?.refNumber || r?.label)
+        ? [{ recordId: r.recordId ?? null, refNumber: str(r.refNumber), label: str(r.label) }]
+        : [emptyPmRefItem()];
+    return syncPmReference({
+      enabled: !!r?.enabled,
+      items: rawItems,
+      recordId: r?.recordId ?? null,
+      refNumber: str(r?.refNumber),
+      label: str(r?.label),
+    });
+  };
   return {
     preventiveMaintenance: {
       checklist: normRef(pm?.checklist),
@@ -229,14 +281,20 @@ export function serviceReportCounts(form: ServiceReportForm) {
     (s.installReplaceRepair.enabled ? 1 : 0) +
     (s.rewiring.enabled ? 1 : 0) +
     (s.others.enabled ? 1 : 0);
+  const pm = g.preventiveMaintenance;
   const pmCount =
-    (g.preventiveMaintenance.checklist.enabled ? 1 : 0) +
-    (g.preventiveMaintenance.loadBalancing.enabled ? 1 : 0) +
-    (g.preventiveMaintenance.meggerTest.enabled ? 1 : 0);
+    (pm.checklist.enabled ? 1 : 0) +
+    (pm.loadBalancing.enabled ? 1 : 0) +
+    (pm.meggerTest.enabled ? 1 : 0);
+  const pmRefCount =
+    pmReferenceItems(pm.checklist).length +
+    pmReferenceItems(pm.loadBalancing).length +
+    pmReferenceItems(pm.meggerTest).length;
   const tsCount = TROUBLESHOOTING_OPTIONS.filter((o) => g.troubleshooting[o.key].enabled).length;
   return {
     specificCount,
     pmCount,
+    pmRefCount,
     tsCount,
     totalServices: specificCount + pmCount + tsCount,
   };

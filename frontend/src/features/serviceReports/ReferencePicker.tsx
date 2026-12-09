@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, ChevronDown, ExternalLink, Search, Sparkles, X } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Input } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { cn, fmtDate } from "@/lib/utils";
-import type { ChecklistSummary, LoadBalancingSummary, MeggerSummary, Page, PmReference } from "@/types";
+import type { ChecklistSummary, LoadBalancingSummary, MeggerSummary, Page, PmReferenceItem } from "@/types";
 
 export type ReferenceKind = "checklist" | "loadBalancing" | "meggerTest";
 
@@ -63,12 +63,21 @@ export function ReferencePicker({
   value,
   onChange,
   onApplySite,
+  onRemove,
+  index,
+  showIndex,
+  usedRecordIds,
   disabled,
 }: {
   kind: ReferenceKind;
-  value: PmReference;
-  onChange: (next: PmReference) => void;
+  value: PmReferenceItem;
+  onChange: (next: PmReferenceItem) => void;
   onApplySite?: (site: ReferenceSiteInfo) => void;
+  onRemove?: () => void;
+  index?: number;
+  showIndex?: boolean;
+  /** Record IDs already attached in sibling rows so duplicates are clearly marked. */
+  usedRecordIds?: Set<number>;
   disabled?: boolean;
 }) {
   const cfg = META[kind];
@@ -95,15 +104,24 @@ export function ReferencePicker({
   const options = toOptions(kind, list.data?.items ?? []);
 
   return (
-    <div ref={boxRef} className="relative space-y-2">
+    <div ref={boxRef} className="relative space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
+        {showIndex && typeof index === "number" && (
+          <span
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-sunken font-mono text-xs font-bold text-muted"
+            title={`Reference #${index + 1}`}
+          >
+            {index + 1}
+          </span>
+        )}
+
         <div className="relative min-w-[220px] flex-1">
           <Input
             value={value.refNumber}
             disabled={disabled}
             onFocus={() => !disabled && setOpen(true)}
             onChange={(e) => {
-              onChange({ ...value, recordId: null, refNumber: e.target.value, label: "" });
+              onChange({ recordId: null, refNumber: e.target.value, label: "" });
               setPickedSite(null);
             }}
             placeholder="Select from records or type reference no.…"
@@ -113,7 +131,7 @@ export function ReferencePicker({
             {value.refNumber && !disabled && (
               <button
                 type="button"
-                onClick={() => { onChange({ ...value, recordId: null, refNumber: "", label: "" }); setPickedSite(null); }}
+                onClick={() => { onChange({ recordId: null, refNumber: "", label: "" }); setPickedSite(null); }}
                 className="rounded-md p-1 text-faint hover:bg-surface-2 hover:text-ink"
                 title="Clear reference"
               >
@@ -154,10 +172,24 @@ export function ReferencePicker({
             <Sparkles className="h-3.5 w-3.5" /> Copy site info
           </button>
         )}
+
+        {onRemove && !disabled && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-muted transition hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
+            aria-label="Remove reference"
+            title="Remove this reference"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
       {value.label && (
-        <div className="text-xs text-muted">Attached: <span className="font-medium text-ink">{value.label}</span></div>
+        <div className={cn("text-xs text-muted", showIndex && "pl-9")}>
+          Attached: <span className="font-medium text-ink">{value.label}</span>
+        </div>
       )}
 
       {open && !disabled && (
@@ -187,15 +219,16 @@ export function ReferencePicker({
               </div>
             ) : (
               options.map((opt) => {
-                const selected = value.recordId === opt.id;
+                const selectedHere = value.recordId === opt.id;
+                const usedElsewhere = !selectedHere && !!usedRecordIds?.has(opt.id);
                 const displayLabel = [opt.label, opt.date ? fmtDate(opt.date) : ""].filter(Boolean).join(" · ");
                 return (
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={usedElsewhere}
                     onClick={() => {
                       onChange({
-                        enabled: true,
                         recordId: opt.id,
                         refNumber: opt.refNumber,
                         label: displayLabel,
@@ -205,7 +238,11 @@ export function ReferencePicker({
                     }}
                     className={cn(
                       "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left transition",
-                      selected ? "bg-accent-soft text-ink" : "hover:bg-surface-2",
+                      selectedHere
+                        ? "bg-accent-soft text-ink"
+                        : usedElsewhere
+                          ? "cursor-not-allowed opacity-50"
+                          : "hover:bg-surface-2",
                     )}
                   >
                     <div className="min-w-0">
@@ -215,7 +252,11 @@ export function ReferencePicker({
                       </div>
                       {opt.label && <div className="truncate text-xs text-muted">{opt.label}</div>}
                     </div>
-                    {selected && <Check className="h-4 w-4 shrink-0 text-accent-strong" />}
+                    {selectedHere ? (
+                      <Check className="h-4 w-4 shrink-0 text-accent-strong" />
+                    ) : usedElsewhere ? (
+                      <span className="shrink-0 rounded-full bg-sunken px-2 py-0.5 text-[10px] font-semibold text-muted">Already added</span>
+                    ) : null}
                   </button>
                 );
               })

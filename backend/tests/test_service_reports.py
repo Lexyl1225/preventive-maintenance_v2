@@ -143,3 +143,51 @@ def test_service_report_approvers_and_validation(user_client):
     assert user_client.post(BASE, json=_sample_payload(performedBy="A / B / C / D / E")).status_code == 422
     # Reject non-image / SVG data URL for signature
     assert user_client.post(BASE, json=_sample_payload(approvedSignature="data:image/svg+xml;base64,PHN2Zz4=")).status_code == 422
+
+
+def test_service_report_multiple_pm_references(user_client):
+    payload = _sample_payload(
+        generalServices={
+            "preventiveMaintenance": {
+                "checklist": {
+                    "enabled": True,
+                    "items": [
+                        {"recordId": 10, "refNumber": "PM-2026120901", "label": "Branch A"},
+                        {"recordId": 11, "refNumber": "PM-2026120902", "label": "Branch B"},
+                    ],
+                },
+                "loadBalancing": {
+                    "enabled": True,
+                    "items": [
+                        {"recordId": 20, "refNumber": "LB-20261209-01", "label": "Panel LP-1"},
+                        {"recordId": 21, "refNumber": "LB-20261209-02", "label": "Panel PP-1"},
+                        {"recordId": None, "refNumber": "LB-MANUAL-03", "label": ""},
+                    ],
+                },
+                "meggerTest": {
+                    "enabled": True,
+                    "items": [
+                        {"recordId": 30, "refNumber": "MTR-2026120901", "label": "Main Feeder"},
+                        {"recordId": 31, "refNumber": "MTR-2026120902", "label": "Sub Feeder"},
+                    ],
+                },
+            },
+            "troubleshooting": {},
+        }
+    )
+    r = user_client.post(BASE, json=payload)
+    assert r.status_code == 201, r.text
+    rec = r.json()
+    pm = rec["generalServices"]["preventiveMaintenance"]
+    assert len(pm["checklist"]["items"]) == 2
+    assert len(pm["loadBalancing"]["items"]) == 3
+    assert len(pm["meggerTest"]["items"]) == 2
+    # Primary legacy fields mirror the first entry
+    assert pm["checklist"]["refNumber"] == "PM-2026120901"
+    assert pm["loadBalancing"]["refNumber"] == "LB-20261209-01"
+    assert pm["meggerTest"]["refNumber"] == "MTR-2026120901"
+    # Summary tags include counts when >1
+    assert "PM Checklist (2)" in rec["serviceTags"]
+    assert "Load Balancing (3)" in rec["serviceTags"]
+    assert "Megger Test (2)" in rec["serviceTags"]
+

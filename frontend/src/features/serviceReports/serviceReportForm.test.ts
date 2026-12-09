@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   computeDuration,
   emptyServiceReportForm,
+  normalizeGeneralServices,
   parseTime12hMinutes,
+  pmReferenceItems,
   serviceReportCounts,
 } from "./serviceReportForm";
 
@@ -35,14 +37,46 @@ describe("serviceReportForm helpers", () => {
 
     form.specificServices.installReplaceRepair.enabled = true;
     form.generalServices.preventiveMaintenance.checklist.enabled = true;
+    form.generalServices.preventiveMaintenance.checklist.items = [
+      { recordId: 1, refNumber: "PM-1", label: "Branch 1" },
+      { recordId: 2, refNumber: "PM-2", label: "Branch 2" },
+    ];
     form.generalServices.troubleshooting.cctvCat6Cable.enabled = true;
     form.generalServices.troubleshooting.smdLedStrips.enabled = true;
 
     expect(serviceReportCounts(form)).toEqual({
       specificCount: 1,
       pmCount: 1,
+      pmRefCount: 2,
       tsCount: 2,
       totalServices: 4,
     });
+  });
+
+  it("normalizes both legacy single-reference and multi-reference PM entries", () => {
+    const normalized = normalizeGeneralServices({
+      preventiveMaintenance: {
+        checklist: { enabled: true, recordId: 5, refNumber: "PM-OLD", label: "Old Branch", items: [] },
+        loadBalancing: {
+          enabled: true,
+          recordId: null,
+          refNumber: "",
+          label: "",
+          items: [
+            { recordId: 10, refNumber: "LB-1", label: "LP-1" },
+            { recordId: 11, refNumber: "LB-2", label: "PP-1" },
+          ],
+        },
+        meggerTest: { enabled: false, recordId: null, refNumber: "", label: "", items: [] },
+      },
+    });
+    expect(pmReferenceItems(normalized.preventiveMaintenance.checklist)).toEqual([
+      { recordId: 5, refNumber: "PM-OLD", label: "Old Branch" },
+    ]);
+    expect(pmReferenceItems(normalized.preventiveMaintenance.loadBalancing)).toEqual([
+      { recordId: 10, refNumber: "LB-1", label: "LP-1" },
+      { recordId: 11, refNumber: "LB-2", label: "PP-1" },
+    ]);
+    expect(normalized.preventiveMaintenance.loadBalancing.refNumber).toBe("LB-1");
   });
 });

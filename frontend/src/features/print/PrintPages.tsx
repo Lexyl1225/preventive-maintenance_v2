@@ -26,6 +26,7 @@ import {
   computeDuration,
   normalizeGeneralServices,
   normalizeSpecificServices,
+  pmReferenceItems,
   TROUBLESHOOTING_OPTIONS,
 } from "../serviceReports/serviceReportForm";
 
@@ -536,31 +537,27 @@ export function ServiceReportPrint() {
     });
   }
 
-  const pmRows: Array<{ type: string; source: string; refNo: string; context: string }> = [];
-  if (pm.checklist.enabled) {
-    pmRows.push({
-      type: "PM Checklist",
-      source: "/checklists",
-      refNo: pm.checklist.refNumber || "—",
-      context: pm.checklist.label || "—",
+  const pmRows: Array<{ key: string; type: string; source: string; refNo: string; context: string }> = [];
+  const pushPmRows = (ref: typeof pm.checklist, type: string, source: string) => {
+    if (!ref.enabled) return;
+    const entries = pmReferenceItems(ref);
+    if (entries.length === 0) {
+      pmRows.push({ key: `${type}-empty`, type, source, refNo: "—", context: "—" });
+      return;
+    }
+    entries.forEach((entry, idx) => {
+      pmRows.push({
+        key: `${type}-${idx}`,
+        type: entries.length > 1 ? `${type} #${idx + 1}` : type,
+        source,
+        refNo: entry.refNumber || "—",
+        context: entry.label || "—",
+      });
     });
-  }
-  if (pm.loadBalancing.enabled) {
-    pmRows.push({
-      type: "Full Load Test / Load Balancing",
-      source: "/load-balancing",
-      refNo: pm.loadBalancing.refNumber || "—",
-      context: pm.loadBalancing.label || "—",
-    });
-  }
-  if (pm.meggerTest.enabled) {
-    pmRows.push({
-      type: "Megger Test",
-      source: "/megger",
-      refNo: pm.meggerTest.refNumber || "—",
-      context: pm.meggerTest.label || "—",
-    });
-  }
+  };
+  pushPmRows(pm.checklist, "PM Checklist", "/checklists");
+  pushPmRows(pm.loadBalancing, "Full Load Test / Load Balancing", "/load-balancing");
+  pushPmRows(pm.meggerTest, "Megger Test", "/megger");
 
   const tsRows = TROUBLESHOOTING_OPTIONS
     .filter((o) => ts[o.key].enabled)
@@ -641,7 +638,7 @@ export function ServiceReportPrint() {
           }
         >
           {pmRows.map((row) => (
-            <tr key={row.type}>
+            <tr key={row.key}>
               <td className={cn(TD, "font-semibold text-slate-900")}>{row.type}</td>
               <td className={cn(TD, "font-mono font-bold text-slate-900")}>{row.refNo}</td>
               <td className={cn(TD, "text-slate-600")}>{row.context}</td>

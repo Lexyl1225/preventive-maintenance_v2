@@ -312,8 +312,15 @@ export interface SpecificServices {
   };
 }
 
+export interface PmReferenceItem {
+  recordId: number | null;
+  refNumber: string;
+  label: string;
+}
+
 export interface PmReference {
   enabled: boolean;
+  items: PmReferenceItem[];
   recordId: number | null;
   refNumber: string;
   label: string;

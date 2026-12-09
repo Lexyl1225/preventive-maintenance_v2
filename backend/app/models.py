@@ -633,12 +633,19 @@ class ServiceReport(RecordMixin, Base):
 
         gen = self.general_services or {}
         pm = gen.get("preventiveMaintenance") or {}
-        if (pm.get("checklist") or {}).get("enabled"):
-            tags.append("PM Checklist")
-        if (pm.get("loadBalancing") or {}).get("enabled"):
-            tags.append("Load Balancing")
-        if (pm.get("meggerTest") or {}).get("enabled"):
-            tags.append("Megger Test")
+
+        def _pm_tag(key: str, label: str) -> None:
+            entry = pm.get(key) or {}
+            if not entry.get("enabled"):
+                return
+            raw_items = entry.get("items") or []
+            filled = [it for it in raw_items if isinstance(it, dict) and (it.get("refNumber") or it.get("recordId"))]
+            count = len(filled)
+            tags.append(f"{label} ({count})" if count > 1 else label)
+
+        _pm_tag("checklist", "PM Checklist")
+        _pm_tag("loadBalancing", "Load Balancing")
+        _pm_tag("meggerTest", "Megger Test")
 
         ts = gen.get("troubleshooting") or {}
         if any((ts.get(k) or {}).get("enabled") for k in (
