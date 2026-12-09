@@ -301,7 +301,7 @@ const CHAPTERS: ChapterDef[] = [
 
       <H3>B. General Services</H3>
       <Bullets items={[
-        <><b>Preventive Maintenance:</b> tick <b>Checklist</b> (<Path>/checklists</Path>), <b>Full Load Test / Load Balancing</b> (<Path>/load-balancing</Path>), or <b>Megger Test</b> (<Path>/megger</Path>) to search and attach an existing report's reference number, or type a reference manually. Once attached, click <Ui>Open record</Ui> to inspect it or <Ui>Copy site info</Ui> to fill in the Service Report's branch, company, and location automatically.</>,
+        <><b>Preventive Maintenance:</b> tick <b>Checklist</b> (<Path>/checklists</Path>), <b>Full Load Test / Load Balancing</b> (<Path>/load-balancing</Path>), or <b>Megger Test</b> (<Path>/megger</Path>) to search and attach an existing report's reference number, or type a reference manually. Click <Ui>+ Add</Ui> / <Ui>Add another…</Ui> to attach <b>multiple</b> checklists, load balancing tests, or megger tests to the same service report (already-attached records are flagged automatically to prevent duplicates). Once attached, click <Ui>Open record</Ui> to inspect it or <Ui>Copy site info</Ui> to fill in the Service Report's branch, company, and location automatically.</>,
         <><b>Troubleshooting:</b> tick any combination of <b>Power Supply Circuit</b>, <b>Lighting Circuit</b>, <b>CCTV Cat6 Cable</b>, <b>SMD LED Strips</b>, or <b>Others</b>. Each selected item reveals its own <b>Remarks</b> field for findings and corrective action (and <i>Others</i> includes a specification field).</>,
       ]} />
 

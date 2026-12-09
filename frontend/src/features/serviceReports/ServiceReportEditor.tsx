@@ -21,17 +21,22 @@ import { api, errorMessage } from "@/lib/api";
 import { splitCrew } from "@/lib/calc/performers";
 import { useDraft } from "@/lib/useDraft";
 import { cn, fmtDateTime } from "@/lib/utils";
-import type { Approver, IrrAction, PmReference, ServiceReportRecord } from "@/types";
+import type { Approver, IrrAction, PmReference, PmReferenceItem, ServiceReportRecord } from "@/types";
 import { EditorHeader, Locked, Metric, Section } from "../documents/EditorChrome";
 import { ReferencePicker, type ReferenceSiteInfo } from "./ReferencePicker";
 import {
   computeDuration,
+  emptyPmRefItem,
   emptyServiceReportForm,
   fromServiceReportRecord,
   IRR_ACTIONS,
   IRR_SUB_OPTIONS,
+  MAX_PM_REFERENCES,
+  normalizeGeneralServices,
+  pmReferenceItems,
   REWIRING_SUB_OPTIONS,
   serviceReportCounts,
+  syncPmReference,
   TROUBLESHOOTING_OPTIONS,
   type ServiceReportForm,
   type TroubleshootingKey,
@@ -130,6 +135,10 @@ export function ServiceReportEditor() {
   useEffect(() => {
     if (isNew && form.approvedSignature) setSigEnabled(true);
     if (isNew && !form.approvedByUserId && form.approvedByName) setCustomApprover(true);
+    // Upgrade any older localStorage draft that didn't yet have multi-reference `items`
+    if (isNew) {
+      setForm((f) => ({ ...f, generalServices: normalizeGeneralServices(f.generalServices) }));
+    }
   }, [isNew]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rec = existing.data;
@@ -191,17 +200,56 @@ export function ServiceReportEditor() {
       };
     });
 
-  const setPmRef = (key: "checklist" | "loadBalancing" | "meggerTest", patch: Partial<PmReference>) =>
-    setForm((f) => ({
-      ...f,
-      generalServices: {
-        ...f.generalServices,
-        preventiveMaintenance: {
-          ...f.generalServices.preventiveMaintenance,
-          [key]: { ...f.generalServices.preventiveMaintenance[key], ...patch },
+  type PmKey = "checklist" | "loadBalancing" | "meggerTest";
+
+  const updatePmRef = (key: PmKey, updater: (cur: PmReference) => PmReference) =>
+    setForm((f) => {
+      const pmNorm = normalizeGeneralServices(f.generalServices).preventiveMaintenance;
+      const next = syncPmReference(updater(pmNorm[key]));
+      return {
+        ...f,
+        generalServices: {
+          ...f.generalServices,
+          preventiveMaintenance: {
+            ...pmNorm,
+            [key]: next,
+          },
         },
-      },
+      };
+    });
+
+  const setPmEnabled = (key: PmKey, enabled: boolean) =>
+    updatePmRef(key, (cur) => ({
+      ...cur,
+      enabled,
+      items: cur.items.length > 0 ? cur.items : [emptyPmRefItem()],
     }));
+
+  const setPmItem = (key: PmKey, idx: number, item: PmReferenceItem) =>
+    updatePmRef(key, (cur) => ({
+      ...cur,
+      enabled: true,
+      items: cur.items.map((it, i) => (i === idx ? item : it)),
+    }));
+
+  const addPmItem = (key: PmKey) =>
+    updatePmRef(key, (cur) => {
+      if (cur.items.length >= MAX_PM_REFERENCES) return cur;
+      return {
+        ...cur,
+        enabled: true,
+        items: [...cur.items, emptyPmRefItem()],
+      };
+    });
+
+  const removePmItem = (key: PmKey, idx: number) =>
+    updatePmRef(key, (cur) => {
+      const nextItems = cur.items.filter((_, i) => i !== idx);
+      return {
+        ...cur,
+        items: nextItems.length > 0 ? nextItems : [emptyPmRefItem()],
+      };
+    });
 
   const setTroubleshooting = (key: TroubleshootingKey, patch: { enabled?: boolean; remarks?: string; label?: string }) =>
     setForm((f) => ({
@@ -667,21 +715,30 @@ export function ServiceReportEditor() {
             <div className="space-y-6">
               {/* Preventive Maintenance */}
               <div>
-                <div className="mb-3 flex items-center gap-2">
+                <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span className="h-4 w-1 rounded-full bg-accent" />
                   <h3 className="font-display text-sm font-bold text-ink">Preventive Maintenance</h3>
-                  <span className="text-xs text-muted">— attach reference numbers from existing reports</span>
+                  <span className="text-xs text-muted">— attach one or more reference numbers from existing reports</span>
                 </div>
 
                 <div className="space-y-3">
                   {(
                     [
-                      { key: "checklist", title: "Checklist", source: "/checklists", icon: ClipboardCheck },
-                      { key: "loadBalancing", title: "Full Load Test / Load Balancing", source: "/load-balancing", icon: Gauge },
-                      { key: "meggerTest", title: "Megger Test", source: "/megger", icon: Zap },
+                      { key: "checklist", title: "Checklist", singular: "Checklist", source: "/checklists", icon: ClipboardCheck },
+                      { key: "loadBalancing", title: "Full Load Test / Load Balancing", singular: "Load Balancing", source: "/load-balancing", icon: Gauge },
+                      { key: "meggerTest", title: "Megger Test", singular: "Megger Test", source: "/megger", icon: Zap },
                     ] as const
-                  ).map(({ key, title, source, icon: Icon }) => {
+                  ).map(({ key, title, singular, source, icon: Icon }) => {
                     const refVal = pm[key];
+                    const refItems = Array.isArray(refVal.items) && refVal.items.length > 0
+                      ? refVal.items
+                      : [emptyPmRefItem()];
+                    const filledCount = pmReferenceItems(refVal).length;
+                    const atLimit = refItems.length >= MAX_PM_REFERENCES;
+                    const allRecordIds = new Set(
+                      refItems.map((it) => it.recordId).filter((rid): rid is number => rid !== null),
+                    );
+
                     return (
                       <div
                         key={key}
@@ -691,17 +748,38 @@ export function ServiceReportEditor() {
                         )}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Checkbox
-                            checked={refVal.enabled}
-                            onChange={(enabled) => setPmRef(key, { enabled })}
-                            label={
-                              <span className="inline-flex items-center gap-2 font-semibold text-ink">
-                                <Icon className="h-4 w-4 text-accent-strong" />
-                                {title}
-                              </span>
-                            }
-                          />
-                          <span className="font-mono text-[11px] text-faint">{source}</span>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <Checkbox
+                              checked={refVal.enabled}
+                              onChange={(enabled) => setPmEnabled(key, enabled)}
+                              label={
+                                <span className="inline-flex items-center gap-2 font-semibold text-ink">
+                                  <Icon className="h-4 w-4 text-accent-strong" />
+                                  {title}
+                                </span>
+                              }
+                            />
+                            {refVal.enabled && filledCount > 0 && (
+                              <Badge tone="info" className="px-2 py-0 text-[11px]">
+                                {filledCount} attached
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[11px] text-faint">{source}</span>
+                            {refVal.enabled && !inTrash && (
+                              <button
+                                type="button"
+                                disabled={atLimit}
+                                onClick={() => addPmItem(key)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-accent hover:bg-accent-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                title={atLimit ? `Maximum of ${MAX_PM_REFERENCES} references reached` : `Add another ${singular}`}
+                              >
+                                <Plus className="h-3.5 w-3.5 text-accent-strong" />
+                                Add
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         <AnimatePresence initial={false}>
@@ -712,14 +790,46 @@ export function ServiceReportEditor() {
                               exit={{ height: 0, opacity: 0 }}
                               className="overflow-visible"
                             >
-                              <div className="mt-3 border-t border-line pt-3">
-                                <ReferencePicker
-                                  kind={key}
-                                  value={refVal}
-                                  onChange={(next) => setPmRef(key, next)}
-                                  onApplySite={applySiteInfo}
-                                  disabled={inTrash}
-                                />
+                              <div className="mt-3 space-y-2.5 border-t border-line pt-3">
+                                {refItems.map((item, idx) => (
+                                  <div
+                                    key={idx}
+                                    className={cn(
+                                      refItems.length > 1 && "rounded-xl border border-line/80 bg-surface/80 p-2.5",
+                                    )}
+                                  >
+                                    <ReferencePicker
+                                      kind={key}
+                                      value={item}
+                                      index={idx}
+                                      showIndex={refItems.length > 1}
+                                      usedRecordIds={allRecordIds}
+                                      onChange={(next) => setPmItem(key, idx, next)}
+                                      onApplySite={applySiteInfo}
+                                      onRemove={refItems.length > 1 ? () => removePmItem(key, idx) : undefined}
+                                      disabled={inTrash}
+                                    />
+                                  </div>
+                                ))}
+
+                                {!inTrash && (
+                                  <div className="flex items-center justify-between pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={atLimit}
+                                      onClick={() => addPmItem(key)}
+                                      className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-surface/60 px-3 py-1.5 text-xs font-semibold text-muted transition hover:border-accent hover:bg-accent-soft/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                    >
+                                      <Plus className="h-3.5 w-3.5 text-accent-strong" />
+                                      Add another {singular}
+                                    </button>
+                                    {refItems.length > 1 && (
+                                      <span className="text-[11px] tabular-nums text-faint">
+                                        {refItems.length} / {MAX_PM_REFERENCES} entries
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </motion.div>
                           )}
@@ -1011,7 +1121,12 @@ export function ServiceReportEditor() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted">Preventive Maint.</span>
-                <span className="font-semibold tabular-nums text-ink">{counts.pmCount}</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {counts.pmCount}
+                  {counts.pmRefCount > 0 && (
+                    <span className="ml-1 font-normal text-muted">({counts.pmRefCount} ref{counts.pmRefCount === 1 ? "" : "s"})</span>
+                  )}
+                </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted">Troubleshooting</span>

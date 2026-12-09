@@ -871,11 +871,35 @@ class SpecificServicesIn(InModel):
     others: SpecificOthersIn = Field(default_factory=SpecificOthersIn)
 
 
+class PmReferenceItemIn(InModel):
+    record_id: OptInt = None
+    ref_number: S(120) = None
+    label: S(255) = None
+
+
 class PmReferenceIn(InModel):
     enabled: bool = False
     record_id: OptInt = None
     ref_number: S(120) = None
     label: S(255) = None
+    items: Annotated[list[PmReferenceItemIn], Field(max_length=25)] = []
+
+    @model_validator(mode="after")
+    def _sync_items(self):
+        # Backwards compatibility: lift legacy single reference fields into `items`
+        if not self.items and (self.record_id is not None or self.ref_number or self.label):
+            self.items = [PmReferenceItemIn(record_id=self.record_id, ref_number=self.ref_number, label=self.label)]
+        # Mirror the first populated item back onto legacy top-level fields
+        first = next((it for it in self.items if it.record_id is not None or it.ref_number), None)
+        if first:
+            self.record_id = first.record_id
+            self.ref_number = first.ref_number
+            self.label = first.label
+        elif not self.items:
+            self.record_id = None
+            self.ref_number = None
+            self.label = None
+        return self
 
 
 class PreventiveMaintenanceIn(InModel):
