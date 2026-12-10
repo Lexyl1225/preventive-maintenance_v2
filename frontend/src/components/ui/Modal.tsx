@@ -7,7 +7,7 @@ import { Button } from "./Button";
 import { Input } from "./Field";
 
 export function Modal({
-  open, onClose, title, description, children, footer, size = "md", icon,
+  open, onClose, title, description, children, footer, size = "md", icon, dismissible = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +17,7 @@ export function Modal({
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl" | "full";
   icon?: ReactNode;
+  dismissible?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -24,11 +25,13 @@ export function Modal({
   // (callers pass inline functions; re-running it used to steal focus on each keystroke).
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const dismissibleRef = useRef(dismissible);
+  dismissibleRef.current = dismissible;
 
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
+    const onKey = (e: KeyboardEvent) => dismissibleRef.current && e.key === "Escape" && onCloseRef.current();
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     const t = setTimeout(() => {
@@ -53,7 +56,7 @@ export function Modal({
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
-          <motion.div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          <motion.div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[3px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={dismissible ? onClose : undefined} />
           <motion.div
             ref={ref}
             initial={{ opacity: 0, y: 40, scale: 0.97 }}
@@ -69,9 +72,11 @@ export function Modal({
                   {title && <h2 className="font-display text-lg font-semibold text-ink">{title}</h2>}
                   {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
                 </div>
-                <button onClick={onClose} className="rounded-lg p-1.5 text-faint transition hover:bg-surface-2 hover:text-ink" aria-label="Close">
-                  <X className="h-5 w-5" />
-                </button>
+                {dismissible && (
+                  <button onClick={onClose} className="rounded-lg p-1.5 text-faint transition hover:bg-surface-2 hover:text-ink" aria-label="Close">
+                    <X className="h-5 w-5" />
+                  </button>
+                )}
               </div>
             )}
             <div ref={bodyRef} className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4">{children}</div>

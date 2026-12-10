@@ -131,7 +131,7 @@ function CreateKeyDialog({ open, onClose, onCreated }: { open: boolean; onClose:
   });
 
   return (
-    <Modal open={open} onClose={close} icon={<KeyRound className="h-5 w-5" />} title="Create API key"
+    <Modal open={open} onClose={close} dismissible={false} icon={<KeyRound className="h-5 w-5" />} title="Create API key"
       description="The key acts as you, limited to the access you choose."
       footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button loading={form.formState.isSubmitting} onClick={submit}>Create key</Button></>}>
       <form onSubmit={submit} className="space-y-5" noValidate>
