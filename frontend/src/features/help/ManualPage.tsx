@@ -294,7 +294,7 @@ const CHAPTERS: ChapterDef[] = [
       <H3>A. Specific Electrical Services</H3>
       <P>Tick one or more categories to expand their sub-options:</P>
       <RefTable head={["Category", "Sub-options"]} rows={[
-        ["Installation / Replacement / Repair", <>Optionally tag the action type (<i>Installation</i>, <i>Replacement</i>, <i>Repair</i>), then pick from <b>Panel Board</b>, <b>Switch</b>, <b>Circuit Breaker</b>, <b>Rough-ins</b>, <b>Domelight</b>, <b>Downlight</b>, or <b>Others</b> (opens a free-text input).</>],
+        ["Installation / Replacement / Repair", <>Pick from <b>Panel Board</b>, <b>Switch</b>, <b>Circuit Breaker</b>, <b>Rough-ins</b>, <b>Domelight</b>, <b>Downlight</b>, or <b>Others</b> (add one or more custom items not in the list) and choose a type (<i>Installation</i>, <i>Replacement</i>, or <i>Repair</i>) for each item.</>],
         ["Re-wiring", <>Pick from <b>Power Lines</b>, <b>Switch Lines</b>, <b>Power &amp; Switch Lines</b>, or <b>Others</b> (opens a free-text input).</>],
         ["Others", "Free-text field for any other specific electrical work performed."],
       ]} />

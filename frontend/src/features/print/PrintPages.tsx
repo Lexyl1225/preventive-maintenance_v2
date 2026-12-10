@@ -24,6 +24,7 @@ import type { ChecklistCategory, CircuitType, LoadBalancingRecord, LoadItem, Mai
 import { MEGGER_KEYS } from "@/types";
 import {
   computeDuration,
+  formatIrrEntries,
   normalizeGeneralServices,
   normalizeSpecificServices,
   pmReferenceItems,
@@ -506,17 +507,14 @@ export function ServiceReportPrint() {
 
   const specificRows: Array<{ service: string; details: string }> = [];
   if (spec.installReplaceRepair.enabled) {
-    const actionPrefix = spec.installReplaceRepair.actions.length
-      ? `[${spec.installReplaceRepair.actions.join(" / ")}] `
-      : "";
-    const subItems = spec.installReplaceRepair.items.map((it) =>
-      it === "Others" && spec.installReplaceRepair.othersText.trim()
-        ? `Others: ${spec.installReplaceRepair.othersText.trim()}`
-        : it,
-    );
+    const entries = formatIrrEntries(spec.installReplaceRepair);
+    const legacyOnlyPrefix =
+      entries.length === 0 && spec.installReplaceRepair.actions.length
+        ? `[${spec.installReplaceRepair.actions.join(" / ")}] `
+        : "";
     specificRows.push({
       service: "Installation / Replacement / Repair",
-      details: `${actionPrefix}${subItems.length ? subItems.join(", ") : "Selected (no sub-items specified)"}`,
+      details: entries.length ? entries.join(", ") : `${legacyOnlyPrefix}Selected (no sub-items specified)`,
     });
   }
   if (spec.rewiring.enabled) {
