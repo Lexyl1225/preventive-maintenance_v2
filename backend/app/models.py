@@ -575,7 +575,7 @@ class ServiceReport(RecordMixin, Base):
     location: Mapped[str | None] = mapped_column(String(255))
 
     # A. Specific Electrical Services
-    # {installReplaceRepair: {enabled, actions, items, othersText}, rewiring: {enabled, items, othersText}, others: {enabled, text}}
+    # {installReplaceRepair: {enabled, actions, items, itemTypes, otherItems, othersText}, rewiring: {enabled, items, othersText}, others: {enabled, text}}
     specific_services: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     # B. General Services
     # {preventiveMaintenance: {checklist, loadBalancing, meggerTest}, troubleshooting: {powerSupplyCircuit, lightingCircuit, cctvCat6Cable, smdLedStrips, others}}

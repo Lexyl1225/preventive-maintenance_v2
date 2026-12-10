@@ -191,3 +191,39 @@ def test_service_report_multiple_pm_references(user_client):
     assert "Load Balancing (3)" in rec["serviceTags"]
     assert "Megger Test (2)" in rec["serviceTags"]
 
+
+def test_service_report_per_item_irr_types_and_multiple_others(user_client):
+    payload = _sample_payload(
+        specificServices={
+            "installReplaceRepair": {
+                "enabled": True,
+                "actions": [],
+                "items": ["Panel Board", "Domelight", "Others"],
+                "itemTypes": {
+                    "Panel Board": "Installation",
+                    "Domelight": "Repair",
+                    "Switch": "Replacement",  # unselected item should be pruned
+                },
+                "otherItems": [
+                    {"name": "Magnetic contactor", "action": "Replacement"},
+                    {"name": "Wall outlet", "action": "Installation"},
+                    {"name": "   ", "action": "Repair"},  # blank row should be pruned
+                ],
+                "othersText": "",
+            },
+            "rewiring": {"enabled": False, "items": [], "othersText": ""},
+            "others": {"enabled": False, "text": ""},
+        }
+    )
+    r = user_client.post(BASE, json=payload)
+    assert r.status_code == 201, r.text
+    irr = r.json()["specificServices"]["installReplaceRepair"]
+    assert irr["itemTypes"] == {"Panel Board": "Installation", "Domelight": "Repair"}
+    assert irr["otherItems"] == [
+        {"name": "Magnetic contactor", "action": "Replacement"},
+        {"name": "Wall outlet", "action": "Installation"},
+    ]
+    assert irr["othersText"] == "Magnetic contactor, Wall outlet"
+    assert irr["actions"] == ["Installation", "Replacement", "Repair"]
+
+

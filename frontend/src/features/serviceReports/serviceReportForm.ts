@@ -2,6 +2,7 @@ import { refNumber, str, todayISO } from "@/lib/utils";
 import type {
   GeneralServices,
   IrrAction,
+  IrrOtherItem,
   PmReference,
   PmReferenceItem,
   ServiceReportRecord,
@@ -10,15 +11,107 @@ import type {
 
 export const IRR_ACTIONS: readonly IrrAction[] = ["Installation", "Replacement", "Repair"];
 
-export const IRR_SUB_OPTIONS = [
+export const IRR_BUILT_IN_OPTIONS = [
   "Panel Board",
   "Switch",
   "Circuit Breaker",
   "Rough-ins",
   "Domelight",
   "Downlight",
+] as const;
+
+export const IRR_SUB_OPTIONS = [
+  ...IRR_BUILT_IN_OPTIONS,
   "Others",
 ] as const;
+
+export const MAX_IRR_OTHER_ITEMS = 25;
+
+export const emptyIrrOtherItem = (): IrrOtherItem => ({
+  name: "",
+  action: "",
+});
+
+const isIrrAction = (v: unknown): v is IrrAction =>
+  v === "Installation" || v === "Replacement" || v === "Repair";
+
+/** Returns the matching built-in equipment name if `name` duplicates an existing option (case-insensitive). */
+export function matchingBuiltInIrrOption(name: string): string | null {
+  const norm = name.trim().toLowerCase().replace(/[\s-]+/g, " ");
+  if (!norm) return null;
+  for (const opt of IRR_BUILT_IN_OPTIONS) {
+    if (opt.toLowerCase().replace(/[\s-]+/g, " ") === norm) return opt;
+  }
+  return null;
+}
+
+export function formatIrrItem(name: string, action?: IrrAction | "" | null): string {
+  const cleanName = name.trim();
+  if (!cleanName) return "";
+  return action ? `[${action}] ${cleanName}` : cleanName;
+}
+
+/** Sync legacy `actions` and `othersText` fields from per-item types and custom `otherItems`. */
+export function syncInstallReplaceRepair(
+  irr: SpecificServices["installReplaceRepair"],
+): SpecificServices["installReplaceRepair"] {
+  const builtInSelected = new Set(irr.items.filter((x) => x !== "Others"));
+  const itemTypes: Record<string, IrrAction | ""> = {};
+  for (const [k, v] of Object.entries(irr.itemTypes ?? {})) {
+    if (builtInSelected.has(k) && isIrrAction(v)) {
+      itemTypes[k] = v;
+    }
+  }
+  const hasOthers = irr.items.includes("Others");
+  const otherItems = hasOthers
+    ? (irr.otherItems.length > 0 ? irr.otherItems : [emptyIrrOtherItem()])
+    : [];
+  const populatedOtherNames = otherItems.map((it) => it.name.trim()).filter(Boolean);
+  const used = new Set<IrrAction>();
+  Object.values(itemTypes).forEach((a) => { if (isIrrAction(a)) used.add(a); });
+  otherItems.forEach((it) => { if (it.name.trim() && isIrrAction(it.action)) used.add(it.action); });
+  return {
+    ...irr,
+    itemTypes,
+    otherItems,
+    othersText: populatedOtherNames.join(", "),
+    actions: IRR_ACTIONS.filter((a) => used.has(a)),
+  };
+}
+
+/** Format all selected Installation / Replacement / Repair entries with their type prefix for Print / PDF / display. */
+export function formatIrrEntries(irr: SpecificServices["installReplaceRepair"]): string[] {
+  const builtIn = irr.items.filter((it) => it !== "Others");
+  const custom = irr.items.includes("Others")
+    ? irr.otherItems.map((it) => ({ name: it.name.trim(), action: it.action })).filter((it) => it.name !== "")
+    : [];
+
+  const hasPerItemAction =
+    builtIn.some((it) => isIrrAction(irr.itemTypes?.[it])) ||
+    custom.some((it) => isIrrAction(it.action));
+
+  const legacyPrefix = !hasPerItemAction && irr.actions.length > 0
+    ? `[${irr.actions.join(" / ")}] `
+    : "";
+
+  const entries: string[] = [];
+  for (const it of builtIn) {
+    const action = irr.itemTypes?.[it];
+    entries.push(isIrrAction(action) ? formatIrrItem(it, action) : `${legacyPrefix}${it}`);
+  }
+  if (irr.items.includes("Others")) {
+    if (custom.length > 0) {
+      for (const c of custom) {
+        entries.push(isIrrAction(c.action) ? formatIrrItem(c.name, c.action) : `${legacyPrefix}${c.name}`);
+      }
+    } else if (irr.othersText.trim()) {
+      entries.push(`${legacyPrefix}${irr.othersText.trim()}`);
+    } else {
+      entries.push(`${legacyPrefix}Others`);
+    }
+  }
+  return entries;
+}
 
 export const REWIRING_SUB_OPTIONS = [
   "Power Lines",
@@ -107,7 +200,7 @@ export function pmReferenceItems(ref?: Partial<PmReference> | null): PmReference
 
 export function emptySpecificServices(): SpecificServices {
   return {
-    installReplaceRepair: { enabled: false, actions: [], items: [], othersText: "" },
+    installReplaceRepair: { enabled: false, actions: [], items: [], itemTypes: {}, otherItems: [], othersText: "" },
     rewiring: { enabled: false, items: [], othersText: "" },
     others: { enabled: false, text: "" },
   };
@@ -156,12 +249,58 @@ export function emptyServiceReportForm(preparedBy = ""): ServiceReportForm {
 export function normalizeSpecificServices(raw?: Partial<SpecificServices> | null): SpecificServices {
   const base = emptySpecificServices();
   if (!raw) return base;
+  const irr = raw.installReplaceRepair;
+  const legacyActions = Array.isArray(irr?.actions) ? irr.actions.filter(isIrrAction) : [];
+  const items = Array.isArray(irr?.items) ? irr.items : [];
+  const builtInSelected = items.filter((x) => x !== "Others");
+  const hasOthers = items.includes("Others");
+  const othersText = str(irr?.othersText);
+
+  const rawItemTypes: Record<string, IrrAction | ""> = {};
+  if (irr?.itemTypes && typeof irr.itemTypes === "object") {
+    for (const [k, v] of Object.entries(irr.itemTypes)) {
+      if (builtInSelected.includes(k) && isIrrAction(v)) {
+        rawItemTypes[k] = v;
+      }
+    }
+  }
+
+  const explicitOtherItems: IrrOtherItem[] = Array.isArray(irr?.otherItems) && irr.otherItems.length > 0
+    ? irr.otherItems.map((it) => ({
+        name: str(it?.name),
+        action: isIrrAction(it?.action) ? it.action : "",
+      }))
+    : [];
+
+  const hasExplicitPerItemType =
+    Object.keys(rawItemTypes).length > 0 || explicitOtherItems.some((it) => isIrrAction(it.action));
+
+  let otherItems: IrrOtherItem[] = explicitOtherItems;
+  if (otherItems.length === 0 && hasOthers && othersText.trim()) {
+    otherItems = [{ name: othersText.trim(), action: !hasExplicitPerItemType && legacyActions.length === 1 ? legacyActions[0] : "" }];
+  } else if (otherItems.length === 0 && hasOthers) {
+    otherItems = [emptyIrrOtherItem()];
+  }
+
+  if (!hasExplicitPerItemType && legacyActions.length === 1) {
+    for (const it of builtInSelected) {
+      rawItemTypes[it] = legacyActions[0];
+    }
+  }
+
+  const used = new Set<IrrAction>();
+  Object.values(rawItemTypes).forEach((a) => { if (isIrrAction(a)) used.add(a); });
+  otherItems.forEach((it) => { if (it.name.trim() && isIrrAction(it.action)) used.add(it.action); });
+  const actions = used.size > 0 ? IRR_ACTIONS.filter((a) => used.has(a)) : legacyActions;
+
   return {
     installReplaceRepair: {
-      enabled: !!raw.installReplaceRepair?.enabled,
-      actions: Array.isArray(raw.installReplaceRepair?.actions) ? raw.installReplaceRepair.actions : [],
-      items: Array.isArray(raw.installReplaceRepair?.items) ? raw.installReplaceRepair.items : [],
-      othersText: str(raw.installReplaceRepair?.othersText),
+      enabled: !!irr?.enabled,
+      actions,
+      items,
+      itemTypes: rawItemTypes,
+      otherItems,
+      othersText: otherItems.map((it) => it.name.trim()).filter(Boolean).join(", ") || othersText,
     },
     rewiring: {
       enabled: !!raw.rewiring?.enabled,

@@ -294,11 +294,18 @@ export interface StoreListRecord extends StoreListSummary {
 // ── Service reports ──
 export type IrrAction = "Installation" | "Replacement" | "Repair";
 
+export interface IrrOtherItem {
+  name: string;
+  action: IrrAction | "";
+}
+
 export interface SpecificServices {
   installReplaceRepair: {
     enabled: boolean;
     actions: IrrAction[];
     items: string[];
+    itemTypes: Record<string, IrrAction | "">;
+    otherItems: IrrOtherItem[];
     othersText: string;
   };
   rewiring: {
