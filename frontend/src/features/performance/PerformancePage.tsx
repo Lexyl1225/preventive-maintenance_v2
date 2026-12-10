@@ -10,6 +10,7 @@ import { Card, CardHeader, PageHeader, Segmented, Skeleton } from "@/components/
 import { api } from "@/lib/api";
 import { individualCounts, teamCounts, topWithOthers, type PerformerCount } from "@/lib/calc/performers";
 import { cn } from "@/lib/utils";
+import { PerformanceReport } from "./PerformanceReport";
 
 const PALETTE = ["#f59e0b", "#3b82f6", "#ec4899", "#10b981", "#8b5cf6", "#f97316", "#06b6d4"];
 
@@ -42,8 +43,9 @@ function Podium({ entries }: { entries: Array<{ label: string; value: number; su
   );
 }
 
-function ChartCard({ title, icon, data, layoutId }: { title: string; icon: React.ReactNode; data: Array<{ label: string; value: number; sub?: string }>; layoutId: string }) {
-  const [type, setType] = useState<"pie" | "bar">("bar");
+export type ChartType = "pie" | "bar";
+
+function ChartCard({ title, icon, data, layoutId, type, setType }: { title: string; icon: React.ReactNode; data: Array<{ label: string; value: number; sub?: string }>; layoutId: string; type: ChartType; setType: (t: ChartType) => void }) {
   const total = data.reduce((s, d) => s + d.value, 0);
   // Chart shows the top entries (+ "Others"); the table below lists everyone.
   const chart = topWithOthers(data, 8);
@@ -101,14 +103,24 @@ export function PerformancePage() {
   const [range, setRange] = useState<DateRange>({ from: "", to: "" });
   const [custom, setCustom] = useState<string | undefined>();
   const [customInput, setCustomInput] = useState("");
+  // Kept here (not in each card) so the printed report uses the same chart type as the screen.
+  const [teamChart, setTeamChart] = useState<ChartType>("bar");
+  const [peopleChart, setPeopleChart] = useState<ChartType>("bar");
   const q = useQuery({ queryKey: ["stats", "performers", range], queryFn: () => api.get<PerformerCount[]>("/stats/performers", { dateFrom: range.from, dateTo: range.to }) });
   const rows = q.data ?? [];
   const teams = teamCounts(rows);
   const people = individualCounts(rows, custom);
   const crewNames = (m: string[]) => (m.length <= 2 ? m.join(" & ") : `${m.slice(0, -1).join(", ")} & ${m[m.length - 1]}`);
 
+  const totalRecords = rows.reduce((s, r) => s + r.count, 0);
+
   return (
-    <div>
+    <>
+    {!q.isLoading && (
+      <PerformanceReport range={range} totalRecords={totalRecords} people={people} teamChart={teamChart} peopleChart={peopleChart}
+        teams={teams.map((t) => ({ label: t.label, value: t.value, sub: crewNames(t.members) }))} />
+    )}
+    <div className="print:hidden">
       <PageHeader title="Top Performers" subtitle="Maintenance records completed by team and technician." icon={<BarChart3 className="h-6 w-6" />}
         actions={<Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={() => window.print()}>Print</Button>} />
       <Card className="no-print mb-6 flex flex-wrap items-center justify-between gap-3 p-4">
@@ -132,13 +144,14 @@ export function PerformancePage() {
             <Card className="print-avoid-break"><CardHeader title="Top Electrician / Technician" icon={<Trophy className="h-[18px] w-[18px]" />} /><Podium entries={people} /></Card>
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
-            <ChartCard title="By team (2–4 people)" icon={<Users className="h-[18px] w-[18px]" />} layoutId="chart-team"
+            <ChartCard title="By team (2–4 people)" icon={<Users className="h-[18px] w-[18px]" />} layoutId="chart-team" type={teamChart} setType={setTeamChart}
               data={teams.map((t) => ({ label: t.label, value: t.value, sub: `${t.members.length} people · ${crewNames(t.members)}` }))} />
-            <ChartCard title="By Electrician / Technician" icon={<Trophy className="h-[18px] w-[18px]" />} data={people} layoutId="chart-indiv" />
+            <ChartCard title="By Electrician / Technician" icon={<Trophy className="h-[18px] w-[18px]" />} data={people} layoutId="chart-indiv" type={peopleChart} setType={setPeopleChart} />
           </div>
           <p className="text-xs text-muted">Each crew of 2–4 people is one team, counted once per record regardless of name order. A technician is credited for every record they worked on — solo or in any crew. Older spellings (e.g. "Joseph Cristal") count toward the current name.</p>
         </div>
       )}
     </div>
+    </>
   );
 }
