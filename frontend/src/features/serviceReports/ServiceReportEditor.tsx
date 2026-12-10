@@ -21,21 +21,27 @@ import { api, errorMessage } from "@/lib/api";
 import { splitCrew } from "@/lib/calc/performers";
 import { useDraft } from "@/lib/useDraft";
 import { cn, fmtDateTime } from "@/lib/utils";
-import type { Approver, IrrAction, PmReference, PmReferenceItem, ServiceReportRecord } from "@/types";
+import type { Approver, IrrAction, IrrOtherItem, PmReference, PmReferenceItem, ServiceReportRecord } from "@/types";
 import { EditorHeader, Locked, Metric, Section } from "../documents/EditorChrome";
 import { ReferencePicker, type ReferenceSiteInfo } from "./ReferencePicker";
 import {
   computeDuration,
+  emptyIrrOtherItem,
   emptyPmRefItem,
   emptyServiceReportForm,
+  formatIrrItem,
   fromServiceReportRecord,
   IRR_ACTIONS,
   IRR_SUB_OPTIONS,
+  matchingBuiltInIrrOption,
+  MAX_IRR_OTHER_ITEMS,
   MAX_PM_REFERENCES,
   normalizeGeneralServices,
+  normalizeSpecificServices,
   pmReferenceItems,
   REWIRING_SUB_OPTIONS,
   serviceReportCounts,
+  syncInstallReplaceRepair,
   syncPmReference,
   TROUBLESHOOTING_OPTIONS,
   type ServiceReportForm,
@@ -73,6 +79,41 @@ function PillToggle({
       {active ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5 opacity-60" />}
       {label}
     </motion.button>
+  );
+}
+
+function IrrTypeSelector({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: IrrAction | "";
+  onChange: (next: IrrAction | "") => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-faint">Type:</span>
+      {IRR_ACTIONS.map((act) => {
+        const on = value === act;
+        return (
+          <button
+            key={act}
+            type="button"
+            disabled={disabled}
+            aria-pressed={on}
+            onClick={() => onChange(on ? "" : act)}
+            className={cn(
+              "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition",
+              on ? "bg-ink text-bg" : "bg-sunken text-muted hover:text-ink",
+              disabled && "cursor-default opacity-70",
+            )}
+          >
+            {act}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -135,9 +176,13 @@ export function ServiceReportEditor() {
   useEffect(() => {
     if (isNew && form.approvedSignature) setSigEnabled(true);
     if (isNew && !form.approvedByUserId && form.approvedByName) setCustomApprover(true);
-    // Upgrade any older localStorage draft that didn't yet have multi-reference `items`
+    // Upgrade any older localStorage draft that didn't yet have per-item IRR types or multi-reference PM `items`
     if (isNew) {
-      setForm((f) => ({ ...f, generalServices: normalizeGeneralServices(f.generalServices) }));
+      setForm((f) => ({
+        ...f,
+        specificServices: normalizeSpecificServices(f.specificServices),
+        generalServices: normalizeGeneralServices(f.generalServices),
+      }));
     }
   }, [isNew]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -148,36 +193,65 @@ export function ServiceReportEditor() {
   const setField = <K extends keyof ServiceReportForm>(k: K, v: ServiceReportForm[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
-  const toggleIrrAction = (action: IrrAction) =>
+  const updateIrr = (
+    updater: (cur: ServiceReportForm["specificServices"]["installReplaceRepair"]) => ServiceReportForm["specificServices"]["installReplaceRepair"],
+  ) =>
     setForm((f) => {
-      const cur = f.specificServices.installReplaceRepair;
-      const exists = cur.actions.includes(action);
-      const actions = exists ? cur.actions.filter((a) => a !== action) : [...cur.actions, action];
+      const cur = normalizeSpecificServices(f.specificServices).installReplaceRepair;
       return {
         ...f,
         specificServices: {
           ...f.specificServices,
-          installReplaceRepair: { ...cur, enabled: true, actions },
+          installReplaceRepair: syncInstallReplaceRepair(updater(cur)),
         },
       };
     });
 
   const toggleIrrItem = (item: string) =>
-    setForm((f) => {
-      const cur = f.specificServices.installReplaceRepair;
+    updateIrr((cur) => {
       const exists = cur.items.includes(item);
       const items = exists ? cur.items.filter((x) => x !== item) : [...cur.items, item];
+      const itemTypes = { ...cur.itemTypes };
+      if (exists && item !== "Others") delete itemTypes[item];
+      const otherItems = items.includes("Others")
+        ? (cur.otherItems.length > 0 ? cur.otherItems : [emptyIrrOtherItem()])
+        : [];
+      return { ...cur, enabled: true, items, itemTypes, otherItems };
+    });
+
+  const setIrrItemType = (item: string, action: IrrAction | "") =>
+    updateIrr((cur) => ({
+      ...cur,
+      enabled: true,
+      items: cur.items.includes(item) ? cur.items : [...cur.items, item],
+      itemTypes: { ...cur.itemTypes, [item]: action },
+    }));
+
+  const setIrrOtherItem = (idx: number, next: IrrOtherItem) =>
+    updateIrr((cur) => ({
+      ...cur,
+      enabled: true,
+      items: cur.items.includes("Others") ? cur.items : [...cur.items, "Others"],
+      otherItems: cur.otherItems.map((it, i) => (i === idx ? next : it)),
+    }));
+
+  const addIrrOtherItem = () =>
+    updateIrr((cur) => {
+      if (cur.otherItems.length >= MAX_IRR_OTHER_ITEMS) return cur;
       return {
-        ...f,
-        specificServices: {
-          ...f.specificServices,
-          installReplaceRepair: {
-            ...cur,
-            enabled: true,
-            items,
-            othersText: items.includes("Others") ? cur.othersText : "",
-          },
-        },
+        ...cur,
+        enabled: true,
+        items: cur.items.includes("Others") ? cur.items : [...cur.items, "Others"],
+        otherItems: [...cur.otherItems, emptyIrrOtherItem()],
+      };
+    });
+
+  const removeIrrOtherItem = (idx: number) =>
+    updateIrr((cur) => {
+      const next = cur.otherItems.filter((_, i) => i !== idx);
+      return {
+        ...cur,
+        otherItems: next.length > 0 ? next : [emptyIrrOtherItem()],
       };
     });
 
@@ -292,8 +366,16 @@ export function ServiceReportEditor() {
       if (counts.totalServices === 0) {
         throw new Error("Please select at least one service under Specific Electrical Services or General Services.");
       }
-      if (form.specificServices.installReplaceRepair.enabled && form.specificServices.installReplaceRepair.items.includes("Others") && !form.specificServices.installReplaceRepair.othersText.trim()) {
-        throw new Error("Please specify the 'Others' item under Installation / Replacement / Repair.");
+      if (form.specificServices.installReplaceRepair.enabled && form.specificServices.installReplaceRepair.items.includes("Others")) {
+        const customEntries = form.specificServices.installReplaceRepair.otherItems ?? [];
+        const filledCustom = customEntries.filter((it) => it.name.trim() !== "");
+        if (filledCustom.length === 0) {
+          throw new Error("Please specify at least one 'Others' equipment / component under Installation / Replacement / Repair.");
+        }
+        const dupBuiltIn = filledCustom.map((it) => matchingBuiltInIrrOption(it.name)).find(Boolean);
+        if (dupBuiltIn) {
+          throw new Error(`“${dupBuiltIn}” is already in the equipment list under Installation / Replacement / Repair. Please select it there instead.`);
+        }
       }
       if (form.specificServices.rewiring.enabled && form.specificServices.rewiring.items.includes("Others") && !form.specificServices.rewiring.othersText.trim()) {
         throw new Error("Please specify the 'Others' item under Re-wiring.");
@@ -496,97 +578,203 @@ export function ServiceReportEditor() {
           >
             <div className="space-y-4">
               {/* 1. Installation / Replacement / Repair */}
-              <div className={cn("rounded-xl border p-4 transition-colors", spec.installReplaceRepair.enabled ? "border-accent/50 bg-accent-soft/25" : "border-line bg-surface")}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Checkbox
-                    checked={spec.installReplaceRepair.enabled}
-                    onChange={(enabled) =>
-                      setForm((f) => ({
-                        ...f,
-                        specificServices: {
-                          ...f.specificServices,
-                          installReplaceRepair: { ...f.specificServices.installReplaceRepair, enabled },
-                        },
-                      }))
-                    }
-                    label={<span className="font-semibold text-ink">Installation / Replacement / Repair</span>}
-                  />
-                  {spec.installReplaceRepair.enabled && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-faint">Type:</span>
-                      {IRR_ACTIONS.map((act) => {
-                        const on = spec.installReplaceRepair.actions.includes(act);
-                        return (
-                          <button
-                            key={act}
-                            type="button"
-                            disabled={inTrash}
-                            onClick={() => toggleIrrAction(act)}
-                            className={cn(
-                              "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition",
-                              on ? "bg-ink text-bg" : "bg-sunken text-muted hover:text-ink",
-                            )}
-                          >
-                            {act}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              {(() => {
+                const irr = spec.installReplaceRepair;
+                const irrItemTypes = irr.itemTypes ?? {};
+                const selectedBuiltInItems = irr.items.filter((x) => x !== "Others");
+                const irrOtherItems = Array.isArray(irr.otherItems) && irr.otherItems.length > 0
+                  ? irr.otherItems
+                  : [emptyIrrOtherItem()];
+                const atOtherLimit = irrOtherItems.length >= MAX_IRR_OTHER_ITEMS;
 
-                <AnimatePresence initial={false}>
-                  {spec.installReplaceRepair.enabled && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="mt-3 border-t border-line pt-3">
-                        <div className="mb-2 text-xs font-medium text-muted">Select applicable equipment / components:</div>
-                        <div className="flex flex-wrap gap-2">
-                          {IRR_SUB_OPTIONS.map((opt) => (
-                            <PillToggle
-                              key={opt}
-                              label={opt}
-                              active={spec.installReplaceRepair.items.includes(opt)}
-                              disabled={inTrash}
-                              onClick={() => toggleIrrItem(opt)}
-                            />
-                          ))}
-                        </div>
-                        <AnimatePresence initial={false}>
-                          {spec.installReplaceRepair.items.includes("Others") && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              className="overflow-hidden"
-                            >
-                              <Field label="Specify other Installation / Replacement / Repair item" required className="mt-3">
-                                <Input
-                                  value={spec.installReplaceRepair.othersText}
-                                  onChange={(e) =>
-                                    setForm((f) => ({
-                                      ...f,
-                                      specificServices: {
-                                        ...f.specificServices,
-                                        installReplaceRepair: { ...f.specificServices.installReplaceRepair, othersText: e.target.value },
-                                      },
-                                    }))
-                                  }
-                                  placeholder="e.g. Magnetic contactor, busbar insulator, wall outlet…"
-                                />
-                              </Field>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                return (
+                  <div className={cn("rounded-xl border p-4 transition-colors", irr.enabled ? "border-accent/50 bg-accent-soft/25" : "border-line bg-surface")}>
+                    <Checkbox
+                      checked={irr.enabled}
+                      onChange={(enabled) =>
+                        setForm((f) => ({
+                          ...f,
+                          specificServices: {
+                            ...f.specificServices,
+                            installReplaceRepair: { ...f.specificServices.installReplaceRepair, enabled },
+                          },
+                        }))
+                      }
+                      label={<span className="font-semibold text-ink">Installation / Replacement / Repair</span>}
+                    />
+
+                    <AnimatePresence initial={false}>
+                      {irr.enabled && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <div className="mt-3 border-t border-line pt-3">
+                            <div className="mb-2 text-xs font-medium text-muted">Select applicable equipment / components:</div>
+                            <div className="flex flex-wrap gap-2">
+                              {IRR_SUB_OPTIONS.map((opt) => {
+                                const active = irr.items.includes(opt);
+                                const action = opt !== "Others" ? irrItemTypes[opt] : undefined;
+                                return (
+                                  <PillToggle
+                                    key={opt}
+                                    label={active && action ? formatIrrItem(opt, action) : opt}
+                                    active={active}
+                                    disabled={inTrash}
+                                    onClick={() => toggleIrrItem(opt)}
+                                  />
+                                );
+                              })}
+                            </div>
+
+                            {selectedBuiltInItems.length > 0 && (
+                              <div className="mt-3 space-y-2">
+                                {selectedBuiltInItems.map((opt) => {
+                                  const action = irrItemTypes[opt] ?? "";
+                                  return (
+                                    <div
+                                      key={opt}
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-surface/80 px-3 py-2"
+                                    >
+                                      <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                                        {action && (
+                                          <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-semibold text-bg">
+                                            [{action}]
+                                          </span>
+                                        )}
+                                        <span>{opt}</span>
+                                      </div>
+                                      <IrrTypeSelector
+                                        value={action}
+                                        onChange={(next) => setIrrItemType(opt, next)}
+                                        disabled={inTrash}
+                                      />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <AnimatePresence initial={false}>
+                              {irr.items.includes("Others") && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  className="overflow-hidden"
+                                >
+                                  <div className="mt-3 rounded-xl border border-line bg-surface/60 p-3">
+                                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                                      <span className="text-xs font-semibold text-ink">
+                                        Specify other equipment / components <span className="text-danger">*</span>
+                                      </span>
+                                      {!inTrash && (
+                                        <button
+                                          type="button"
+                                          disabled={atOtherLimit}
+                                          onClick={addIrrOtherItem}
+                                          className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-accent hover:bg-accent-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                          title={atOtherLimit ? `Maximum of ${MAX_IRR_OTHER_ITEMS} custom items reached` : "Add another equipment / component"}
+                                        >
+                                          <Plus className="h-3.5 w-3.5 text-accent-strong" />
+                                          Add
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="space-y-2.5">
+                                      {irrOtherItems.map((entry, idx) => {
+                                        const dupBuiltIn = matchingBuiltInIrrOption(entry.name);
+                                        return (
+                                          <div
+                                            key={idx}
+                                            className="space-y-2 rounded-xl border border-line/80 bg-surface/80 p-2.5"
+                                          >
+                                            <div className="flex flex-wrap items-center gap-2">
+                                              {irrOtherItems.length > 1 && (
+                                                <span
+                                                  className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-sunken font-mono text-xs font-bold text-muted"
+                                                  title={`Custom item #${idx + 1}`}
+                                                >
+                                                  {idx + 1}
+                                                </span>
+                                              )}
+                                              <div className="min-w-[200px] flex-1">
+                                                <Input
+                                                  value={entry.name}
+                                                  disabled={inTrash}
+                                                  onChange={(e) => setIrrOtherItem(idx, { ...entry, name: e.target.value })}
+                                                  placeholder="e.g. Magnetic contactor, busbar insulator, wall outlet…"
+                                                  className={cn("h-9 text-[13px]", dupBuiltIn && "border-danger focus:border-danger")}
+                                                />
+                                              </div>
+                                              {irrOtherItems.length > 1 && !inTrash && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => removeIrrOtherItem(idx)}
+                                                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-muted transition hover:border-danger/40 hover:bg-danger-soft hover:text-danger"
+                                                  aria-label="Remove custom item"
+                                                  title="Remove this custom item"
+                                                >
+                                                  <Trash2 className="h-4 w-4" />
+                                                </button>
+                                              )}
+                                            </div>
+
+                                            {dupBuiltIn && (
+                                              <div className="text-xs text-danger">
+                                                “{dupBuiltIn}” is already in the equipment list above — please select it there instead.
+                                              </div>
+                                            )}
+
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <IrrTypeSelector
+                                                value={entry.action}
+                                                onChange={(next) => setIrrOtherItem(idx, { ...entry, action: next })}
+                                                disabled={inTrash}
+                                              />
+                                              {entry.name.trim() && (
+                                                <span className="text-xs font-medium text-muted">
+                                                  {formatIrrItem(entry.name, entry.action)}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+
+                                      {!inTrash && (
+                                        <div className="flex items-center justify-between pt-1">
+                                          <button
+                                            type="button"
+                                            disabled={atOtherLimit}
+                                            onClick={addIrrOtherItem}
+                                            className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-surface/60 px-3 py-1.5 text-xs font-semibold text-muted transition hover:border-accent hover:bg-accent-soft/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                                          >
+                                            <Plus className="h-3.5 w-3.5 text-accent-strong" />
+                                            Add another equipment / component
+                                          </button>
+                                          {irrOtherItems.length > 1 && (
+                                            <span className="text-[11px] tabular-nums text-faint">
+                                              {irrOtherItems.length} / {MAX_IRR_OTHER_ITEMS} entries
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })()}
 
               {/* 2. Re-wiring */}
               <div className={cn("rounded-xl border p-4 transition-colors", spec.rewiring.enabled ? "border-accent/50 bg-accent-soft/25" : "border-line bg-surface")}>
