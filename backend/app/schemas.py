@@ -847,11 +847,56 @@ def _normalize_time_12h(v: Any) -> Any:
 Time12H = Annotated[str | None, BeforeValidator(_normalize_time_12h)]
 
 
+IrrActionLiteral = Literal["Installation", "Replacement", "Repair"]
+IrrActionOptLiteral = Literal["Installation", "Replacement", "Repair", ""]
+
+
+class IrrOtherItemIn(InModel):
+    name: Annotated[str, StringConstraints(max_length=150)] = ""
+    action: IrrActionOptLiteral | None = ""
+
+    @model_validator(mode="after")
+    def _norm_action(self):
+        if self.action is None:
+            self.action = ""
+        return self
+
+
 class InstallReplaceRepairIn(InModel):
     enabled: bool = False
-    actions: Annotated[list[Literal["Installation", "Replacement", "Repair"]], Field(max_length=3)] = []
+    actions: Annotated[list[IrrActionLiteral], Field(max_length=3)] = []
     items: Annotated[list[Annotated[str, StringConstraints(max_length=100)]], Field(max_length=20)] = []
+    item_types: Annotated[
+        dict[Annotated[str, StringConstraints(max_length=100)], IrrActionOptLiteral],
+        Field(max_length=20),
+    ] = {}
+    other_items: Annotated[list[IrrOtherItemIn], Field(max_length=25)] = []
     others_text: S(500) = None
+
+    @model_validator(mode="after")
+    def _sync_items(self):
+        selected = set(self.items)
+        self.item_types = {k: v for k, v in self.item_types.items() if k in selected and k != "Others" and v}
+        # Backwards compatibility: lift legacy `others_text` into `other_items`
+        if not self.other_items and self.others_text:
+            legacy_action: IrrActionOptLiteral = self.actions[0] if len(self.actions) == 1 else ""
+            self.other_items = [IrrOtherItemIn(name=self.others_text, action=legacy_action)]
+        # Keep only populated custom items
+        self.other_items = [it for it in self.other_items if it.name]
+        # Mirror populated custom item names back onto legacy `others_text`
+        if self.other_items:
+            self.others_text = ", ".join(it.name for it in self.other_items)[:500]
+            if "Others" not in self.items:
+                self.items.append("Others")
+        elif "Others" not in self.items:
+            self.others_text = None
+        # Mirror distinct per-item actions back onto legacy `actions` when present
+        order: tuple[IrrActionLiteral, ...] = ("Installation", "Replacement", "Repair")
+        used: set[str] = set(self.item_types.values())
+        used.update(it.action for it in self.other_items if it.action)
+        if used:
+            self.actions = [a for a in order if a in used]
+        return self
 
 
 class RewiringIn(InModel):

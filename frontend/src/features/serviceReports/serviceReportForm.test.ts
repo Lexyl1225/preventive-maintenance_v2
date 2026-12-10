@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   computeDuration,
   emptyServiceReportForm,
+  formatIrrEntries,
+  matchingBuiltInIrrOption,
   normalizeGeneralServices,
+  normalizeSpecificServices,
   parseTime12hMinutes,
   pmReferenceItems,
   serviceReportCounts,
@@ -78,5 +81,52 @@ describe("serviceReportForm helpers", () => {
       { recordId: 11, refNumber: "LB-2", label: "PP-1" },
     ]);
     expect(normalized.preventiveMaintenance.loadBalancing.refNumber).toBe("LB-1");
+  });
+
+  it("formats per-item IRR types and multiple custom Others items", () => {
+    const spec = normalizeSpecificServices({
+      installReplaceRepair: {
+        enabled: true,
+        actions: [],
+        items: ["Panel Board", "Domelight", "Others"],
+        itemTypes: {
+          "Panel Board": "Installation",
+          Domelight: "Repair",
+        },
+        otherItems: [
+          { name: "Magnetic contactor", action: "Replacement" },
+          { name: "Wall outlet", action: "Installation" },
+        ],
+        othersText: "",
+      },
+    });
+    expect(formatIrrEntries(spec.installReplaceRepair)).toEqual([
+      "[Installation] Panel Board",
+      "[Repair] Domelight",
+      "[Replacement] Magnetic contactor",
+      "[Installation] Wall outlet",
+    ]);
+    expect(spec.installReplaceRepair.actions).toEqual(["Installation", "Replacement", "Repair"]);
+    expect(spec.installReplaceRepair.othersText).toBe("Magnetic contactor, Wall outlet");
+  });
+
+  it("lifts legacy single-action IRR records and detects duplicate built-in names", () => {
+    const legacy = normalizeSpecificServices({
+      installReplaceRepair: {
+        enabled: true,
+        actions: ["Replacement"],
+        items: ["Panel Board", "Others"],
+        itemTypes: {},
+        otherItems: [],
+        othersText: "Main breaker busbar lug",
+      },
+    });
+    expect(formatIrrEntries(legacy.installReplaceRepair)).toEqual([
+      "[Replacement] Panel Board",
+      "[Replacement] Main breaker busbar lug",
+    ]);
+    expect(matchingBuiltInIrrOption("panel board")).toBe("Panel Board");
+    expect(matchingBuiltInIrrOption("Rough ins")).toBe("Rough-ins");
+    expect(matchingBuiltInIrrOption("Magnetic contactor")).toBeNull();
   });
 });
