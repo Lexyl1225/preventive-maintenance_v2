@@ -378,9 +378,9 @@ export function ChecklistPrint() {
         <tr><th className={cn(TH, "w-9")}>OK</th><th className={cn(TH, "w-9")}>Not OK</th><th className={cn(TH, "w-9")}>N/A</th></tr>
       </>}>
         {cats.map((c, ci) => [
-          <tr key={`c${ci}`} className="!bg-slate-800 text-white">
-            <td className="border border-slate-800 px-2 py-1 font-bold" colSpan={6}>
-              {c.category}{c.subtitle && <span className="ml-2 text-[8.5px] font-normal text-slate-300">{c.subtitle}</span>}
+          <tr key={`c${ci}`} className="!bg-sky-100 text-sky-950">
+            <td className="border border-slate-300 px-2 py-1 font-bold" colSpan={6}>
+              {c.category}{c.subtitle && <span className="ml-2 text-[8.5px] font-normal text-slate-600">{c.subtitle}</span>}
             </td>
           </tr>,
           ...c.items.map((it, ii) => (
