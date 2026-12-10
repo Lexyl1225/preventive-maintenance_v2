@@ -253,7 +253,7 @@ export function AppShell() {
           </motion.button>
           <UserMenu />
         </header>
-        <main className={cn("flex-1", !inTracker && "px-4 py-6 sm:px-6 lg:px-8 lg:py-8")}>
+        <main className={cn("flex-1", !inTracker && "px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:p-0")}>
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={location.pathname} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }} className={cn("mx-auto w-full", !inTracker && "max-w-[1400px]")}>
