@@ -14,6 +14,7 @@ import { api, errorMessage } from "@/lib/api";
 import { cn, fmtDate } from "@/lib/utils";
 import type { Page } from "@/types";
 import { ArchiveDialog, plural, type ArchiveKind } from "../archive/ArchiveDialog";
+import { ArchiveFolders } from "../archive/ArchiveFolders";
 
 export interface Column<T> {
   header: string;
@@ -26,7 +27,7 @@ type Row = { id: number; deletedAt: string | null; archivedAt?: string | null; a
 
 export function DocumentList<T extends Row>({
   title, subtitle, icon, endpoint, basePath, columns, searchPlaceholder, emptyTitle, emptyMessage, nameOf, art,
-  canCreate = true, rowActions, banner, archive,
+  canCreate = true, rowActions, banner, archive, archiveFolders,
 }: {
   title: string;
   subtitle: string;
@@ -47,6 +48,8 @@ export function DocumentList<T extends Row>({
   banner?: ReactNode;
   /** Enables the Active / Archive tabs and archive actions for this record type. */
   archive?: Omit<ArchiveKind, "endpoint">;
+  /** In the Archive tab, group archived records into year → month folders (by record date). */
+  archiveFolders?: boolean;
 }) {
   const { isAdmin } = useAuth();
   const qc = useQueryClient();
@@ -145,6 +148,9 @@ export function DocumentList<T extends Row>({
             </label>
           )}
           {archivedView && <p className="inline-flex w-full items-center gap-2 text-xs text-muted"><Lock className="h-3.5 w-3.5" />Archived records are read-only. Open one to view or print it.</p>}
+          {archivedView && archiveFolders && (
+            <div className="w-full"><ArchiveFolders endpoint={endpoint} queryKey={endpoint} from={range.from} to={range.to} onOpen={(r) => { setRange(r); setPage(1); }} /></div>
+          )}
         </div>
         {list.isLoading ? <TableSkeleton cols={columns.length + 1} /> : list.isError && !list.data ? <LoadError error={list.error} onRetry={() => list.refetch()} /> : items.length === 0 ? (
           archivedView && !filtered ? (

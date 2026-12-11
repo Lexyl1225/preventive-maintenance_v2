@@ -594,6 +594,7 @@ class ServiceReport(RecordMixin, Base):
 
     # F. Signatories
     prepared_by: Mapped[str | None] = mapped_column(String(255))
+    prepared_signature: Mapped[str | None] = mapped_column(Text().with_variant(MEDIUMTEXT(), "mysql"))
     approved_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     approved_by_name: Mapped[str | None] = mapped_column(String(255))
     approved_signature: Mapped[str | None] = mapped_column(Text().with_variant(MEDIUMTEXT(), "mysql"))

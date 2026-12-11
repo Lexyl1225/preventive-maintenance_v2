@@ -15,11 +15,12 @@ import { api, buildUrl, errorMessage } from "@/lib/api";
 import { cn, fmtDate, fmtDateTime, relativeDays, todayISO } from "@/lib/utils";
 import type { MaintenanceRecord, Page, Upload } from "@/types";
 import { ArchiveDialog, type ArchiveKind } from "../archive/ArchiveDialog";
+import { ArchiveFolders } from "../archive/ArchiveFolders";
 
 const PM_ARCHIVE: ArchiveKind = {
   endpoint: "/maintenance", queryKey: "maintenance", noun: "PM records", dateVerb: "performed",
   leaves: "Leaves the active list and stops counting as overdue or due soon.",
-  history: "Still counts in history: monthly trend and Top Performers.",
+  history: "Still counts in the dashboard's monthly trend, but no longer in Top Performers.",
 };
 import { MaintenanceForm } from "./MaintenanceForm";
 import { UploadDialog } from "./UploadDialog";
@@ -275,6 +276,7 @@ export function MaintenancePage() {
             )}
             <DateRangeFilter value={{ from: f.from, to: f.to }} onChange={(r) => set({ from: r.from, to: r.to })} />
           </div>
+          {archivedView && <ArchiveFolders endpoint="/maintenance" queryKey="maintenance" from={f.from} to={f.to} onOpen={(r) => set({ from: r.from, to: r.to })} />}
           {isAdmin && (
             <label className="flex items-center gap-2 self-start text-xs font-medium text-muted">
               <input type="checkbox" checked={f.deleted} onChange={(e) => set({ deleted: e.target.checked })} className="accent-amber-500" /> Show deleted records

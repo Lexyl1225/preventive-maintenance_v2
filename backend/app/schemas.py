@@ -350,6 +350,14 @@ class ArchiveResultOut(CamelModel):
     count: int
 
 
+class ArchiveFolderOut(CamelModel):
+    """Archived records in one year/month of their record date (null year/month: undated)."""
+
+    year: int | None
+    month: int | None
+    count: int
+
+
 # ───────────────────────────── Load balancing ─────────────────────────────
 
 CircuitType = Literal["single_ln", "single_llc", "single_ll", "three_wye", "three_delta"]
@@ -988,12 +996,13 @@ class ServiceReportIn(InModel):
     time_completed: Time12H = None
     performed_by: S(500) = None
     prepared_by: S(255) = None
+    prepared_signature: OptStr = None
     approved_by_user_id: OptInt = None
     approved_by_name: S(255) = None
     approved_signature: OptStr = None
     overall_remarks: S(10000) = None
 
-    @field_validator("approved_signature")
+    @field_validator("prepared_signature", "approved_signature")
     @classmethod
     def _valid_signature(cls, v: str | None) -> str | None:
         if v is None:
@@ -1045,5 +1054,6 @@ class ServiceReportSummaryOut(RecordMeta):
 class ServiceReportOut(ServiceReportSummaryOut):
     specific_services: dict[str, Any] | None
     general_services: dict[str, Any] | None
+    prepared_signature: str | None = None
     approved_signature: str | None
     overall_remarks: str | None

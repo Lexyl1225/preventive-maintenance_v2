@@ -272,7 +272,7 @@ const CHAPTERS: ChapterDef[] = [
         <>Use the <b>date range</b> to compare periods, e.g. this month or this year.</>,
         <><Ui>Add</Ui> another technician by name if they aren't in the standard list.</>,
       ]} />
-      <Callout kind="note">A crew of 2–4 people counts as one team, regardless of name order. Each person is also credited individually for every record they worked on, whether solo or in a crew. Archived records still count here.</Callout>
+      <Callout kind="note">A crew of 2–4 people counts as one team, regardless of name order. Each person is also credited individually for every record they worked on, whether solo or in a crew. Archived records are not counted here.</Callout>
       <P><Ui>Print</Ui> produces a one-page summary, including the podium bars and charts.</P>
     </>,
   },
@@ -287,7 +287,7 @@ const CHAPTERS: ChapterDef[] = [
         <>Fill in <b>Report &amp; Site Information</b>: branch name, branch code, company, and location.</>,
         <>Select all applicable work under <b>A. Specific Electrical Services</b> and/or <b>B. General Services</b> (at least one service must be selected before saving).</>,
         <>Set <b>C. Service Hours</b> (Time Started and Time Completed in 12-hour AM/PM format) and pick <b>1 to 4 Electricians / Technicians</b> under <b>D. Manpower</b>.</>,
-        <>Review the auto-filled <b>E. Time Logs</b> and complete <b>F. Signatories</b> (choose an approver and optionally attach an e-signature).</>,
+        <>Review the auto-filled <b>E. Time Logs</b> and complete <b>F. Signatories</b> (choose an approver and optionally attach e-signatures for the preparer and the approver).</>,
         <>Click <Ui>Save report</Ui>. You can also click <Ui>Print</Ui> at any time to preview the A4 printout — even before saving.</>,
       ]}</Steps>
 
@@ -316,7 +316,7 @@ const CHAPTERS: ChapterDef[] = [
         <><b>Time Logs (automatic):</b> <b>Logged time</b> (exact server timestamp) and <b>Logged by</b> (your signed-in account) are filled in automatically when the report is saved and stay preserved on later edits.</>,
         <><b>Prepared by (automatic):</b> populated from your current user account.</>,
         <><b>Approved by:</b> select an active <b>administrator account</b> from the dropdown, or choose <i>Other / Free-text name…</i> to type an approver's name.</>,
-        <><b>E-signature (optional):</b> tick <Ui>Add e-signature</Ui> to either <Ui>Draw</Ui> a signature with mouse, touch, or stylus, or <Ui>Upload image</Ui> (PNG, JPEG, or WebP). Use <Ui>Redraw / Replace</Ui> or <Ui>Remove</Ui> to update it. The signature prints cleanly above the approver's name on the A4 report.</>,
+        <><b>E-signature (optional):</b> under <b>Prepared by</b>, <b>Approved by</b>, or both, tick <Ui>Add e-signature</Ui> to either <Ui>Draw</Ui> a signature with mouse, touch, or stylus, or <Ui>Upload image</Ui> (PNG, JPEG, or WebP). Use <Ui>Redraw / Replace</Ui> or <Ui>Remove</Ui> to update it. Each signature prints cleanly above its signatory's name on the A4 report.</>,
       ]} />
 
       <H3>Editing, Trash folder &amp; restoring</H3>
@@ -328,7 +328,7 @@ const CHAPTERS: ChapterDef[] = [
         ["Restore from Trash (admin)", <>In the <Ui>Trash</Ui> folder, click <Ui>Restore</Ui> on the row (or open the report and click <Ui>Restore from Trash</Ui>). It returns to the main Service Report folder and becomes editable again.</>],
       ]} />
       <Callout kind="admin">Any signed-in user can move a Service Report to Trash, while <b>only administrators</b> can restore reports from Trash back to the main folder.</Callout>
-      <Callout kind="tip">Keep an eye on the <b>Report Summary</b> card on the right while filling out a report — it tracks selected services, duration, crew count, and whether an e-signature is attached, and offers a one-click <Ui>Preview &amp; Print A4</Ui> button.</Callout>
+      <Callout kind="tip">Keep an eye on the <b>Report Summary</b> card on the right while filling out a report — it tracks selected services, duration, crew count, and whether the preparer and approver e-signatures are attached, and offers a one-click <Ui>Preview &amp; Print A4</Ui> button.</Callout>
     </>,
   },
   {
@@ -469,7 +469,8 @@ const CHAPTERS: ChapterDef[] = [
         ["Can be edited / attach files", <Yes />, <>No: read-only</>],
         ["Checklist's Bill of Materials can be edited / sent", <Yes />, <>No: view and print only</>],
         ["Counted as overdue / due soon, dashboard totals", <Yes />, <No />],
-        ["Monthly activity chart, Performance", <Yes />, <Yes />],
+        ["Monthly activity chart", <Yes />, <Yes />],
+        ["Top Performers counts", <Yes />, <No />],
         ["View and print", <Yes />, <Yes />],
       ]} />
       <Callout kind="admin">Archiving and unarchiving are done by administrators. Everyone can open the <Ui>Archive</Ui> tab and view archived records.</Callout>
@@ -484,6 +485,8 @@ const CHAPTERS: ChapterDef[] = [
         <>Optionally give a <b>reason</b>, e.g. <i>Year-end close-out</i>. It's saved on each record and in the audit log.</>,
         <>Click <Ui>Archive N records</Ui>.</>,
       ]}</Steps>
+      <H3>Year and month folders</H3>
+      <P>The <Ui>Archive</Ui> tab on the PM records, Load Balancing, Megger Tests and Checklists pages groups archived records into folders by year: the performed date for PM records, the test date for load balancing and megger tests, and the checklist date for checklists. Click a year to open it and see its months, then click a month to show only that month. The path above the folders (<i>Archive › 2025 › March</i>) takes you back up a level, and <Ui>All years</Ui> shows the whole archive. Opening a folder sets the date filter, so <Ui>Export CSV</Ui> and <Ui>Print</Ui> follow the open folder. Records without a date are counted under <i>No date</i> and listed under <Ui>All years</Ui>.</P>
       <H3>Bringing a record back</H3>
       <P>Open the <Ui>Archive</Ui> tab and click the <b>unarchive</b> icon on a row, tick several and use <Ui>Unarchive</Ui> in the bottom bar, or open the record and click <Ui>Unarchive</Ui>. It returns to the active list and becomes editable again.</P>
     </>,
@@ -605,7 +608,7 @@ const CHAPTERS: ChapterDef[] = [
         ["Redemption", "Branches with a redemption counter. Excluded per store with No redm."],
         ["BOM", "Bill of Materials: the list of parts and materials needed to fix a checklist's NOT OK items (Chapter 10)."],
         ["Service Report", "A printable A4 field report documenting specific electrical services, attached PM references, troubleshooting remarks, hours, crew, time logs and e-signed approvals (Chapter 7)."],
-        ["E-signature", "A drawn or uploaded signature image attached to a Service Report's Approved by block and embedded in the A4 printout."],
+        ["E-signature", "A drawn or uploaded signature image attached to a Service Report's Prepared by or Approved by block and embedded in the A4 printout."],
         ["Draft / Finalized", "A draft BOM can still change and prints with a DRAFT watermark. A finalized BOM is the official copy sent to the store."],
         ["Revision", "Each time a BOM is finalized again after changes, its revision number goes up (Rev 1, Rev 2…)."],
         ["Secure link", "A private download link to the BOM PDF, e-mailed to the store. It works without signing in and expires after 30 days."],

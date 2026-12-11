@@ -123,13 +123,16 @@ def dashboard(user: CurrentUser, db: DB):
 
 @router.get("/performers", response_model=list[PerformerOut],
             summary="Records per technician",
-            description="Maintenance record counts per `performedBy` value, optionally within a date range.")
+            description="Active maintenance record counts per `performedBy` value, optionally within a date range. "
+                        "Archived records are not counted.")
 def performers(
     user: CurrentUser, db: DB,
     date_from: date | None = Query(None, alias="dateFrom"),
     date_to: date | None = Query(None, alias="dateTo"),
 ):
-    stmt = select(M.performed_by, func.count()).where(M.deleted_at.is_(None), M.performed_by.is_not(None))
+    stmt = select(M.performed_by, func.count()).where(
+        M.deleted_at.is_(None), M.archived_at.is_(None), M.performed_by.is_not(None)
+    )
     if date_from:
         stmt = stmt.where(M.performed_on >= date_from)
     if date_to:
