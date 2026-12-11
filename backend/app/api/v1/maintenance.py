@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from app.api.deps import DB, AdminUser, CurrentUser, client_ip
 from app.core.errors import Forbidden
 from app.models import MaintenanceRecord, MaintenanceUpload
-from app.schemas import ArchiveIn, ArchiveResultOut, IdsIn, MaintenanceIn, MaintenanceOut, Page
+from app.schemas import ArchiveFolderOut, ArchiveIn, ArchiveResultOut, IdsIn, MaintenanceIn, MaintenanceOut, Page
 from app.services.records import RecordResource, View
 
 router = APIRouter(prefix="/maintenance", tags=["maintenance"])
@@ -97,7 +97,14 @@ def list_maintenance(
     return Page(items=[MaintenanceOut.model_validate(r) for r in rows], total=total, page=page, page_size=page_size)
 
 
-@router.get("/export.csv", response_class=StreamingResponse, summary="Export records as CSV",
+@router.get("/archive/folders", response_model=list[ArchiveFolderOut], summary="Archive folders",
+            description="Archived record counts grouped by the year and month they were performed, newest first. "
+                        "Records without a performed date are returned with `year` and `month` set to null.")
+def archive_folders(user: CurrentUser, db: DB):
+    return [ArchiveFolderOut(year=y, month=m, count=c) for y, m, c in resource.archive_folders(db)]
+
+
+@router.get("/export.csv",response_class=StreamingResponse, summary="Export records as CSV",
             description="Same filters as the list, without pagination. UTF-8 with a BOM, so it opens cleanly in Excel.",
             responses={200: {"content": {"text/csv": {}}, "description": "CSV file download."}})
 def export_csv(

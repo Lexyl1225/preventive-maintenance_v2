@@ -143,6 +143,7 @@ export interface ServiceReportForm {
   timeCompleted: string;
   performedBy: string;
   preparedBy: string;
+  preparedSignature: string | null;
   approvedByUserId: number | null;
   approvedByName: string;
   approvedSignature: string | null;
@@ -237,6 +238,7 @@ export function emptyServiceReportForm(preparedBy = ""): ServiceReportForm {
     timeCompleted: "",
     performedBy: "",
     preparedBy,
+    preparedSignature: null,
     approvedByUserId: null,
     approvedByName: "",
     approvedSignature: null,
@@ -367,6 +369,7 @@ export function fromServiceReportRecord(r: ServiceReportRecord): ServiceReportFo
     timeCompleted: str(r.timeCompleted),
     performedBy: str(r.performedBy),
     preparedBy: str(r.preparedBy),
+    preparedSignature: r.preparedSignature ?? null,
     approvedByUserId: r.approvedByUserId ?? null,
     approvedByName: str(r.approvedByName),
     approvedSignature: r.approvedSignature ?? null,

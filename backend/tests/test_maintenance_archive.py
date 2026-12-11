@@ -55,7 +55,15 @@ def test_archive_by_ids_and_views():
     dash = tech.get("/api/v1/stats/dashboard").json()
     assert dash["counts"]["maintenance"] == 1 and dash["counts"]["maintenanceArchived"] == 2
     assert dash["overdue"] == 1
-    assert sum(p["count"] for p in tech.get("/api/v1/stats/performers").json()) == 3
+    # Top Performers counts active records only
+    assert sum(p["count"] for p in tech.get("/api/v1/stats/performers").json()) == 1
+
+    # Archive folders: one per year/month the archived records were performed, newest first
+    today = date.today()
+    folders = tech.get(f"{MT}/archive/folders").json()
+    expected = sorted({(d.year, d.month) for d in (today - timedelta(days=400), today - timedelta(days=200))}, reverse=True)
+    assert [(x["year"], x["month"]) for x in folders] == expected
+    assert sum(x["count"] for x in folders) == 2
 
     # Export follows the view
     csv = tech.get(f"{MT}/export.csv", params={"view": "archived"})

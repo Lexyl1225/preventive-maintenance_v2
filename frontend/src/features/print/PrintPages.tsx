@@ -705,15 +705,24 @@ export function ServiceReportPrint() {
 
       {r.overallRemarks && <NoteBox title="Additional Notes / Overall Remarks">{r.overallRemarks}</NoteBox>}
 
-      {/* F. Signatories (with e-signature support on Approved by) */}
+      {/* F. Signatories (with e-signature support on Prepared by and Approved by) */}
       <section className="print-avoid-break mt-8">
         <div className="grid grid-cols-2 gap-12">
           <div className="text-center">
             <div className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-slate-500">Prepared by</div>
-            <div className="mt-2 flex h-[56px] items-end justify-center border-b border-slate-900 pb-1 text-[11px] font-semibold uppercase">
-              {r.preparedBy}
+            <div className="relative mt-2 flex h-[56px] flex-col items-center justify-end border-b border-slate-900 pb-1">
+              {r.preparedSignature && (
+                <img
+                  src={r.preparedSignature}
+                  alt="Preparer e-signature"
+                  className="pointer-events-none mb-0.5 max-h-[38px] max-w-[180px] object-contain"
+                />
+              )}
+              <span className="text-[11px] font-semibold uppercase leading-none">{r.preparedBy}</span>
             </div>
-            <div className="mt-1 text-[8.5px] text-slate-500">Signature over printed name · Current User Account</div>
+            <div className="mt-1 text-[8.5px] text-slate-500">
+              {r.preparedSignature ? "Digitally signed · Current User Account" : "Signature over printed name · Current User Account"}
+            </div>
             <div className="mt-3 flex items-end gap-1 text-[8.5px] text-slate-500">
               Date:<span className="flex-1 border-b border-slate-400" />
             </div>

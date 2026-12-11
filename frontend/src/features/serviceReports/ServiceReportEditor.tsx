@@ -133,6 +133,7 @@ export function ServiceReportEditor() {
   const [liveClock, setLiveClock] = useState(() => new Date().toISOString());
   const [customApprover, setCustomApprover] = useState(false);
   const [sigEnabled, setSigEnabled] = useState(false);
+  const [prepSigEnabled, setPrepSigEnabled] = useState(false);
 
   // Live clock for auto-filled Time Logs preview while creating a new report
   useEffect(() => {
@@ -160,6 +161,7 @@ export function ServiceReportEditor() {
       setForm(next);
       setCustomApprover(!next.approvedByUserId && !!next.approvedByName);
       setSigEnabled(!!next.approvedSignature);
+      setPrepSigEnabled(!!next.preparedSignature);
     }
   }, [existing.data, setForm]);
 
@@ -175,6 +177,7 @@ export function ServiceReportEditor() {
 
   useEffect(() => {
     if (isNew && form.approvedSignature) setSigEnabled(true);
+    if (isNew && form.preparedSignature) setPrepSigEnabled(true);
     if (isNew && !form.approvedByUserId && form.approvedByName) setCustomApprover(true);
     // Upgrade any older localStorage draft that didn't yet have per-item IRR types or multi-reference PM `items`
     if (isNew) {
@@ -385,6 +388,7 @@ export function ServiceReportEditor() {
       }
       const payload = {
         ...form,
+        preparedSignature: prepSigEnabled ? form.preparedSignature : null,
         approvedSignature: sigEnabled ? form.approvedSignature : null,
       };
       return isNew
@@ -426,6 +430,7 @@ export function ServiceReportEditor() {
   const print = () => {
     const draftForPrint: ServiceReportForm = {
       ...form,
+      preparedSignature: prepSigEnabled ? form.preparedSignature : null,
       approvedSignature: sigEnabled ? form.approvedSignature : null,
       loggedAt: isNew ? liveClock : (rec?.loggedAt ?? form.loggedAt),
       loggedByName: isNew ? currentUserLabel : (rec?.loggedByName ?? form.loggedByName),
@@ -1185,6 +1190,39 @@ export function ServiceReportEditor() {
                     <div className="text-[11px] text-muted">Current signed-in user</div>
                   </div>
                 </div>
+
+                {/* E-signature toggle (same as Approved by) */}
+                <div className="mt-3 border-t border-line pt-3">
+                  <Checkbox
+                    checked={prepSigEnabled}
+                    onChange={(on) => {
+                      setPrepSigEnabled(on);
+                      if (!on) setField("preparedSignature", null);
+                    }}
+                    label={
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                        <PenTool className="h-3.5 w-3.5 text-accent-strong" /> Add e-signature
+                      </span>
+                    }
+                  />
+
+                  <AnimatePresence initial={false}>
+                    {prepSigEnabled && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        className="mt-3 overflow-hidden"
+                      >
+                        <SignaturePad
+                          value={form.preparedSignature}
+                          onChange={(dataUrl) => setField("preparedSignature", dataUrl)}
+                          disabled={inTrash}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               </div>
 
               {/* Approved by */}
@@ -1329,7 +1367,13 @@ export function ServiceReportEditor() {
                 <span className="max-w-[140px] truncate font-semibold text-ink">{form.approvedByName || "Not set"}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-muted">E-signature</span>
+                <span className="text-muted">Preparer e-signature</span>
+                {prepSigEnabled && form.preparedSignature
+                  ? <Badge tone="ok" className="px-2 py-0 text-[10.5px]">Attached</Badge>
+                  : <span className="text-faint">None</span>}
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted">Approver e-signature</span>
                 {sigEnabled && form.approvedSignature
                   ? <Badge tone="ok" className="px-2 py-0 text-[10.5px]">Attached</Badge>
                   : <span className="text-faint">None</span>}

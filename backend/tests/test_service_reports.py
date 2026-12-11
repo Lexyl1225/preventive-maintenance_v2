@@ -48,6 +48,7 @@ def _sample_payload(**overrides):
         "timeCompleted": "11:45 PM",
         "performedBy": "Johnny Austria / Joseph Cristal Jr",
         "approvedByName": "Engr. Santos",
+        "preparedSignature": TINY_PNG,
         "approvedSignature": TINY_PNG,
         "overallRemarks": "All circuits restored and verified.",
     }
@@ -68,6 +69,7 @@ def test_service_report_crud_and_auto_logs(user_client):
     assert rec["preparedBy"] == "Tech User"
     assert rec["hasSignature"] is True
     assert rec["approvedSignature"] == TINY_PNG
+    assert rec["preparedSignature"] == TINY_PNG
     assert set(rec["serviceTags"]) == {
         "Install / Replace / Repair",
         "Re-wiring",
@@ -82,6 +84,7 @@ def test_service_report_crud_and_auto_logs(user_client):
     assert lst["total"] == 1
     assert lst["items"][0]["hasSignature"] is True
     assert "approvedSignature" not in lst["items"][0]
+    assert "preparedSignature" not in lst["items"][0]
 
     # Search works
     assert user_client.get(BASE, params={"q": "TOMSWORLD"}).json()["total"] == 1
@@ -143,6 +146,7 @@ def test_service_report_approvers_and_validation(user_client):
     assert user_client.post(BASE, json=_sample_payload(performedBy="A / B / C / D / E")).status_code == 422
     # Reject non-image / SVG data URL for signature
     assert user_client.post(BASE, json=_sample_payload(approvedSignature="data:image/svg+xml;base64,PHN2Zz4=")).status_code == 422
+    assert user_client.post(BASE, json=_sample_payload(preparedSignature="data:image/svg+xml;base64,PHN2Zz4=")).status_code == 422
 
 
 def test_service_report_multiple_pm_references(user_client):

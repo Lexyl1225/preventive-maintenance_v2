@@ -57,6 +57,10 @@ def test_document_archive_flow(clients, url, payload, entity):
     assert archived[0]["archiveReason"] == "FY2025" and archived[0]["archivedByName"] == "Admin"
     assert tech.get(url, params={"view": "all"}).json()["total"] == 4
 
+    # Archive folders: both archived records fall in the year/month of their record date
+    old_d = date.fromisoformat(OLD)
+    assert tech.get(f"{url}/archive/folders").json() == [{"year": old_d.year, "month": old_d.month, "count": 2}]
+
     # Archived = read-only but still viewable
     full = tech.get(f"{url}/{old}").json()
     assert full["archivedAt"]

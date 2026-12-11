@@ -1,5 +1,6 @@
 """Generic CRUD for record tables: pagination, search, date range, soft delete, archive and audit."""
 
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any, Literal
@@ -93,6 +94,15 @@ class RecordResource:
                            code="archived")
 
     # ── Archive ──
+
+    def archive_folders(self, db: Session) -> list[tuple[int | None, int | None, int]]:
+        """Archived record counts as (year, month, count) of the record date, newest first; undated last.
+        Aggregated in Python so it works the same on MySQL and SQLite."""
+        M = self.model
+        dates = db.scalars(select(self.date_column).where(M.deleted_at.is_(None), M.archived_at.is_not(None))).all()
+        buckets = Counter((d.year, d.month) if d else (None, None) for d in dates)
+        ordered = sorted(buckets.items(), key=lambda kv: (kv[0][0] is None, -(kv[0][0] or 0), -(kv[0][1] or 0)))
+        return [(y, m, c) for (y, m), c in ordered]
 
     def archive(self, db: Session, admin: User, *, ids: list[int] | None, before: date | None,
                 reason: str | None, dry_run: bool, ip: str | None) -> int:

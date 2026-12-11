@@ -8,6 +8,7 @@
     POST   /{resource}/{id}/restore   undo soft delete (admin)
     POST   /{resource}/archive    archive by ids or "dated before" cutoff, with dryRun preview (admin)
     POST   /{resource}/unarchive  return archived records to the active list (admin)
+    GET    /{resource}/archive/folders  archived counts by year and month of the record date
 
 Store lists are not archivable (they're shared working documents with their own rules).
 """
@@ -24,6 +25,7 @@ from app.core.errors import Forbidden
 from app.core.security import utcnow
 from app.models import LoadBalancingRecord, MeggerTest, PmChecklist
 from app.schemas import (
+    ArchiveFolderOut,
     ArchiveIn,
     ArchiveResultOut,
     ChecklistIn,
@@ -92,6 +94,12 @@ def make_router(
                      description=f"{ADMIN}Return archived records to the active list.")
         def unarchive_records(body: IdsIn, admin: AdminUser, request: Request, db: DB):
             return ArchiveResultOut(count=resource.unarchive(db, admin, body.ids, client_ip(request)))
+
+        @router.get("/archive/folders", response_model=list[ArchiveFolderOut], summary=f"Archived {nouns} by year and month",
+                    description="Archived record counts grouped by the year and month of the record date, newest first. "
+                                "Undated records are returned with `year` and `month` set to null.")
+        def archive_folders(user: CurrentUser, db: DB):
+            return [ArchiveFolderOut(year=y, month=m, count=c) for y, m, c in resource.archive_folders(db)]
 
     @router.get("/{record_id}", response_model=detail_schema, summary=f"Get a {noun}")
     def get_record(record_id: int, user: CurrentUser, db: DB):

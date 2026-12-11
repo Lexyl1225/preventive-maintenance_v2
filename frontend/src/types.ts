@@ -387,6 +387,7 @@ export interface ServiceReportSummary extends RecordMeta {
 export interface ServiceReportRecord extends ServiceReportSummary {
   specificServices: SpecificServices | null;
   generalServices: GeneralServices | null;
+  preparedSignature: string | null;
   approvedSignature: string | null;
   overallRemarks: string | null;
 }
