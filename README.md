@@ -89,7 +89,8 @@ MySQL database behind a Python API. A built-in user manual is available in the a
 - **Archive** (admin) for PM records, load balancing, megger tests and checklists:
   - Archive one record, a selection, or everything before a date, with an optional reason and a preview count.
   - Archived records are read-only and live in an Archive tab.
-  - They are excluded from the dashboard's active and overdue counts, but still count on Performance.
+  - They are excluded from the dashboard's active and overdue counts and from the Top Performers (Performance) counts.
+  - The Archive tabs for PM records, load balancing, megger tests and checklists group archived records into year and month folders (by the record date).
   - Unarchive returns them to the active list.
 - **Bill of Materials** for checklists with NOT OK items:
   - Draft → Finalize, which freezes a branded PDF revision and e-mails the store a secure 30-day link.
@@ -266,7 +267,8 @@ Keep keys on a server. A browser frontend on another origin would also need `COR
   - `bom-images`: `POST` upload (JPG/PNG/WebP, 10 MB max); `bom-images/{id}`: `GET`
   - `public/bom/{token}`: the only unauthenticated endpoint. It serves the frozen PDF for that link, and returns `410` once the link expires or is revoked
 - `uploads`: list, upload, `/{id}/file` (supports streaming / Range requests), trash, restore, purge (admin)
-- `stats/dashboard` (active records only), `stats/performers`
+- `stats/dashboard` (active records only), `stats/performers` (active records only; archived records are not counted)
+- `GET {list}/archive/folders` (maintenance, load-balancing, megger-tests, checklists): archived record counts by year and month of the record date
 
 Interactive docs, with an **Authorize** button for API keys, are at `/api/docs` (`/api/openapi.json` for code
 generators). They are on by default except in production; set `API_DOCS=true` to enable them there.
