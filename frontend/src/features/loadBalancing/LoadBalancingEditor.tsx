@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Archive, Cable, Download, FileUp, Gauge, Lightbulb, PenLine, Plus, Printer, RotateCcw, Save, Sparkles, Trash2, Wand2, Zap,
+  Archive, Cable, Download, Eye, FileUp, Gauge, Lightbulb, Pencil, PenLine, Plus, Printer, RotateCcw, Save, Sparkles, Trash2, Wand2, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import { PageLoader } from "@/components/graphics/Gear";
@@ -71,6 +71,10 @@ export function LoadBalancingEditor() {
   const { id } = useParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // ?mode=view opens a saved record read-only (the list's View action); Edit drops the param.
+  const viewOnly = !isNew && searchParams.get("mode") === "view";
+  const [redirecting, setRedirecting] = useState(false);
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const { prompt, confirm } = useDialogs();
@@ -198,8 +202,15 @@ export function LoadBalancingEditor() {
     onSuccess: (rec) => {
       qc.invalidateQueries({ queryKey: ["/load-balancing"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
+      if (isNew) {
+        clearDraft();
+        toast.success("Load balancing record created successfully", { toasterId: "center", description: rec.fileName ?? undefined, duration: 2500 });
+        setRedirecting(true);
+        // Let the confirmation register before returning to the list.
+        window.setTimeout(() => navigate("/load-balancing", { replace: true }), 1200);
+        return;
+      }
       toast.success(`Saved "${rec.fileName}"`);
-      if (isNew) { clearDraft(); navigate(`/load-balancing/${rec.id}`, { replace: true }); }
       setForm(fromRecord(rec));
     },
     onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(errorMessage(e)); },
@@ -208,6 +219,7 @@ export function LoadBalancingEditor() {
   const print = () => navigate(`/print/load-balancing/${isNew ? "draft" : id}`, { state: { draft: { ...toPayload(form), refId: form.refId || refNumber("LB") } } });
   const rec = existing.data;
   const archived = !isNew && !!rec?.archivedAt;
+  const locked = archived || viewOnly || redirecting;
   const unarchive = useUnarchive("/load-balancing", Number(id));
 
   if (!isNew && existing.isLoading) return <PageLoader />;
@@ -218,8 +230,12 @@ export function LoadBalancingEditor() {
       <EditorHeader back="/load-balancing" backLabel="Back to load balancing records" icon={<Gauge className="h-5 w-5" />}
         title={isNew ? "New load balancing test" : form.fileName || "Load balancing"}
         subtitle={form.refId || "Load balancing & full load test"}
-        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge> : undefined}
-        actions={archived ? <>
+        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge>
+          : viewOnly ? <Badge tone="info"><Eye className="h-3 w-3" /> View only</Badge> : undefined}
+        actions={viewOnly && !archived ? <>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
+          <Button icon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`/load-balancing/${id}`, { replace: true })}>Edit</Button>
+        </> : archived ? <>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
           {isAdmin && <Button variant="secondary" onClick={unarchive}>Unarchive</Button>}
         </> : <>
@@ -228,7 +244,7 @@ export function LoadBalancingEditor() {
           }}>Clear</Button>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
           {!isNew && <Button variant="secondary" onClick={() => save.mutate(true)}>Save as new</Button>}
-          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate(false)}>{isNew ? "Save record" : "Save changes"}</Button>
+          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending || redirecting} onClick={() => save.mutate(false)}>{isNew ? "Save record" : "Save changes"}</Button>
         </>} />
 
       {archived && rec?.archivedAt && (
@@ -237,8 +253,8 @@ export function LoadBalancingEditor() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-6">
-          <Locked locked={archived} className="space-y-6">
-          <Section title="Site & panel" icon={<Cable className="h-4 w-4" />}>
+          <Locked locked={locked} className="space-y-6">
+          <Section title="Site & Panel Nameplate" icon={<Cable className="h-4 w-4" />}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Company" className="lg:col-span-2"><Input value={form.company} onChange={set("company")} placeholder="Company name" /></Field>
               <Field label="Branch code"><Input value={form.branchCode} onChange={set("branchCode")} placeholder="Code" /></Field>
@@ -252,7 +268,7 @@ export function LoadBalancingEditor() {
             </div>
           </Section>
 
-          <Section title="Power system configuration" icon={<Zap className="h-4 w-4" />} delay={0.05}>
+          <Section title="Power system configuration & Main Voltage" icon={<Zap className="h-4 w-4" />} delay={0.05}>
             <Field label="Configuration">
               <Select value={ct} onChange={(e) => setCircuit(e.target.value as CircuitType)}>
                 {CIRCUIT_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -288,7 +304,7 @@ export function LoadBalancingEditor() {
 
           <div>
             <div className="mb-3"><Segmented layoutId="lb-tab" value={tab} onChange={setTab} options={[{ value: "balance", label: "Load balancing" }, { value: "fulltest", label: "Full load test" }]} /></div>
-            <Locked locked={archived}>
+            <Locked locked={locked}>
             <AnimatePresence mode="wait">
               {tab === "balance" ? (
                 <motion.div key="b" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }}>
@@ -386,7 +402,7 @@ export function LoadBalancingEditor() {
             </Locked>
           </div>
 
-          <Locked locked={archived}>
+          <Locked locked={locked}>
           <Section title="Remarks & signatories" icon={<PenLine className="h-4 w-4" />}>
             <Field label="Remarks"><Textarea value={form.remarks} onChange={set("remarks")} placeholder="Findings, observations…" /></Field>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -412,7 +428,7 @@ export function LoadBalancingEditor() {
             {ct === "three_wye" && summary.totals.N > 0 && <p className="mt-3 text-xs text-muted">Measured neutral: <b className="text-ink">{summary.totals.N.toFixed(2)} A</b> (included in total, as on the printed form)</p>}
           </Section>
           <Section title="Balancing suggestions" icon={<Sparkles className="h-4 w-4" />} delay={0.15}
-            actions={summary.suggestions.length > 0 && !archived && <Button size="sm" icon={<Wand2 className="h-3.5 w-3.5" />} onClick={applySuggestion}>Apply first</Button>}>
+            actions={summary.suggestions.length > 0 && !locked && <Button size="sm" icon={<Wand2 className="h-3.5 w-3.5" />} onClick={applySuggestion}>Apply first</Button>}>
             {summary.suggestions.length === 0 ? (
               <p className="text-sm text-muted">{form.loads.length ? "No single-load move improves the balance. 👍" : "Add loads to get suggestions."}</p>
             ) : (
