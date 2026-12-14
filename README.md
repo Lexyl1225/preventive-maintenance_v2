@@ -272,3 +272,244 @@ Keep keys on a server. A browser frontend on another origin would also need `COR
 
 Interactive docs, with an **Authorize** button for API keys, are at `/api/docs` (`/api/openapi.json` for code
 generators). They are on by default except in production; set `API_DOCS=true` to enable them there.
+
+## Docker Hub images (pull and run)
+
+Prebuilt images are published on Docker Hub, so you can run the EPM System without the source code:
+
+| Image | What it is |
+|---|---|
+| [`zixi1225/epm-v2-backend`](https://hub.docker.com/r/zixi1225/epm-v2-backend) | FastAPI API on port 8000. Applies database migrations automatically on start. |
+| [`zixi1225/epm-v2-web`](https://hub.docker.com/r/zixi1225/epm-v2-web) | nginx serving the web app on port 80 and forwarding `/api` to the backend. |
+
+Both images are built for `linux/amd64`. The stack also needs MySQL 8, which the compose file below runs for you
+from the official `mysql:8.0` image.
+
+### 1. Requirements
+
+- A 64-bit (x86-64) Linux, Windows or macOS machine with **Docker Engine 24+** and **Docker Compose v2**
+  (`docker compose version` should print v2.x). Docker Desktop includes both.
+- About 2 GB of free RAM and some disk space for the database and uploaded files.
+- On an ARM machine (Apple Silicon, Raspberry Pi, AWS Graviton) the images run through emulation, which is slower.
+  Add `platform: linux/amd64` under `backend` and `web` in the compose file, or build your own images
+  (see [Building and pushing the images](#building-and-pushing-the-images)).
+
+Check that the images can be pulled:
+
+```bash
+docker pull zixi1225/epm-v2-backend:latest
+docker pull zixi1225/epm-v2-web:latest
+```
+
+### 2. Create a folder for the stack
+
+```bash
+mkdir epm && cd epm
+mkdir uploads
+```
+
+Everything below goes in this folder: `docker-compose.yml`, `.env` and `uploads/` (uploaded photos, documents
+and BOM PDFs).
+
+### 3. Create `docker-compose.yml`
+
+```yaml
+# EPM System v2, run from the Docker Hub images.
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${DB_NAME:-pm_db1}
+      MYSQL_USER: ${DB_USER:-pm_user}
+      MYSQL_PASSWORD: ${DB_PASS:?set DB_PASS in .env}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: zixi1225/epm-v2-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ./uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    # Keep the service names "backend" and "web": nginx in this image forwards /api to backend:8000.
+    image: zixi1225/epm-v2-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
+```
+
+### 4. Create `.env`
+
+Start from this minimal file. The full list of settings is in [`.env.example`](.env.example) and
+[Configuration](#configuration-env).
+
+```ini
+ENVIRONMENT=production
+# The address people type in the browser. Used in e-mailed links, so it must be reachable by them.
+APP_BASE_URL=https://epm.example.com
+
+# At least 32 random characters (see the commands below).
+SECRET_KEY=
+
+# Database. DB_NAME and DB_USER can stay as they are; choose two strong passwords.
+DB_NAME=pm_db1
+DB_USER=pm_user
+DB_PASS=
+MYSQL_ROOT_PASSWORD=
+
+# Optional: image version to run (default latest) and the host port for the web app (default 8080).
+# IMAGE_TAG=latest
+# HTTP_PORT=8080
+
+# Only while testing over plain http:// (no HTTPS yet). Otherwise sign-in cookies are not saved.
+# COOKIE_SECURE=false
+
+# E-mail for password resets and invites (optional, but users can't reset passwords without it).
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM_EMAIL=
+SMTP_STARTTLS=true
+```
+
+Generate random values for `SECRET_KEY`, `DB_PASS` and `MYSQL_ROOT_PASSWORD`, one per run:
+
+```bash
+openssl rand -base64 48 | tr -d '/+=' | cut -c1-48          # Linux / macOS / Git Bash
+```
+```powershell
+-join ((48..57)+(65..90)+(97..122) | Get-Random -Count 48 | % {[char]$_})   # Windows PowerShell
+```
+
+Keep `.env` private: it holds the passwords and the key that signs every login. Values containing `#`, `$` or
+spaces must be wrapped in single quotes.
+
+On Linux, let the backend container (user id `10001`) write to the uploads folder:
+
+```bash
+sudo chown -R 10001:10001 uploads
+```
+
+### 5. Start the stack
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose ps        # wait until db and backend show "healthy" (about 30–60 s on the first start)
+```
+
+The first start creates the database and runs all migrations. Check it with:
+
+```bash
+curl http://localhost:8080/api/health
+docker compose logs -f backend      # Ctrl+C to stop following
+```
+
+### 6. Create the first administrator
+
+```bash
+docker compose exec backend python -m app.cli create-admin --email you@company.com --name "Your Name"
+```
+
+It asks for a password. Then open `http://<server>:8080` (or your `HTTP_PORT`) and sign in. Add the other users
+from **Admin → Users**.
+
+### 7. Put HTTPS in front
+
+With `ENVIRONMENT=production` the sign-in cookies are marked Secure, so browsers send them only over HTTPS.
+Serve the site through an HTTPS proxy such as Caddy, Traefik, nginx with Let's Encrypt, or a Cloudflare Tunnel
+pointed at `http://web:80` (or at `http://<server>:8080`). Set `APP_BASE_URL` to that HTTPS address and remove
+`COOKIE_SECURE=false` if you used it for testing, then run `docker compose up -d` again to apply the change.
+
+### Updating to a new version
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+The backend applies any new database migrations when it starts. Back up first (see below). To pin a version
+instead of `latest`, set `IMAGE_TAG` in `.env` to a tag listed on Docker Hub. To roll back, set the previous tag
+and run the same two commands. Restore the backup if the newer version had changed the database.
+
+### Backups
+
+Back up both the database and the `uploads/` folder:
+
+```bash
+# Database dump to a file on the host
+docker compose exec -T db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction "$MYSQL_DATABASE"' > epm-backup.sql
+
+# Restore it
+docker compose exec -T db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < epm-backup.sql
+```
+
+Copy `uploads/` with your usual file backup. The database itself lives in the Docker volume `db_data`, which
+`docker compose down` keeps. Only `docker compose down -v` deletes it.
+
+### Everyday commands
+
+| Task | Command |
+|---|---|
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f backend` (or `web`, `db`) |
+| Stop | `docker compose stop` |
+| Start again | `docker compose up -d` |
+| Restart after editing `.env` | `docker compose up -d` |
+| Send a test e-mail | `docker compose exec backend python -m app.cli test-email --to you@company.com` |
+
+### Troubleshooting
+
+- **`set MYSQL_ROOT_PASSWORD in .env` / `set DB_PASS in .env`:** the `.env` file is missing, not in the same
+  folder as `docker-compose.yml`, or those values are empty.
+- **Backend keeps restarting with "MySQL rejected the login":** the database was first created with different
+  passwords. MySQL only reads them on the very first start. Put the original passwords back in `.env`, or, on a
+  fresh install with no data to keep, run `docker compose down -v` and start again.
+- **Backend exits with an error about `SECRET_KEY`:** production needs at least 32 characters.
+- **Sign-in seems to work but you are sent straight back to the login page:** you are on plain `http://` with
+  `ENVIRONMENT=production`. Use HTTPS, or set `COOKIE_SECURE=false` while testing.
+- **Uploads fail with "permission denied":** run `sudo chown -R 10001:10001 uploads`.
+- **Port 8080 is already in use:** set `HTTP_PORT` to another port in `.env`.
+- **`no matching manifest for linux/arm64`:** see the ARM note under [Requirements](#1-requirements).
+
+### Building and pushing the images
+
+For maintainers publishing new versions. From the repository root, with `docker-build-image/.env` holding
+`DOCKERHUB_USERNAME=zixi1225` and optionally `IMAGE_TAG`:
+
+```bash
+docker login
+docker compose -f docker-build-image/docker-compose.yml build backend web
+docker compose -f docker-build-image/docker-compose.yml push backend web
+```
+
+Push only `backend` and `web`: `db` is the official MySQL image. To publish a numbered release and also move
+`latest`, run the build and push once with `IMAGE_TAG=<version>` and once with `IMAGE_TAG=latest`.
