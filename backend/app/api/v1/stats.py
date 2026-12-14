@@ -94,11 +94,14 @@ def dashboard(user: CurrentUser, db: DB):
     ).all()
 
     # Last 12 calendar months (portable across MySQL/SQLite: aggregate in Python).
-    first = (today.replace(day=1) - timedelta(days=335)).replace(day=1)
+    # Month arithmetic, not "minus N days": a fixed day offset lands in the wrong month
+    # (e.g. in December it reached back to last December, giving 13 buckets and two "Dec").
+    y, m = divmod(today.year * 12 + today.month - 1 - 11, 12)
+    first = date(y, m + 1, 1)
     dates = db.scalars(select(M.performed_on).where(live, M.performed_on >= first, M.performed_on <= today)).all()
     by_month = Counter(d.strftime("%Y-%m") for d in dates if d)
     months, cursor = [], first
-    while cursor <= today:
+    for _ in range(12):
         key = cursor.strftime("%Y-%m")
         months.append(Bucket(label=key, count=by_month.get(key, 0)))
         cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)

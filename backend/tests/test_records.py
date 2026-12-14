@@ -192,3 +192,23 @@ def test_dashboard_and_performers(user_client):
     assert d["monthly"][-1]["count"] == 3 and len(d["monthly"]) == 12
     p = user_client.get("/api/v1/stats/performers").json()
     assert p[0] == {"performedBy": "Johny Austria / Joseph Cristal", "count": 2}
+
+
+def test_dashboard_monthly_is_always_twelve_calendar_months(user_client, monkeypatch):
+    import app.api.v1.stats as stats
+
+    for fake_today, first, last in [
+        (date(2026, 12, 14), "2026-01", "2026-12"),  # December used to reach back to last December (13 buckets)
+        (date(2027, 3, 1), "2026-04", "2027-03"),
+        (date(2028, 2, 29), "2027-03", "2028-02"),
+    ]:
+        class FakeDate(date):
+            @classmethod
+            def today(cls, _d=fake_today):
+                return _d
+
+        monkeypatch.setattr(stats, "date", FakeDate)
+        months = user_client.get("/api/v1/stats/dashboard").json()["monthly"]
+        labels = [b["label"] for b in months]
+        assert len(labels) == 12 and len(set(labels)) == 12, labels
+        assert labels[0] == first and labels[-1] == last
