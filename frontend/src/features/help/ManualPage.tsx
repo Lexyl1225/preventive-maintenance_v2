@@ -337,8 +337,8 @@ const CHAPTERS: ChapterDef[] = [
     body: <>
       <Steps title="Creating a load balancing test">{[
         <>Open <b>Load Balancing</b> and click <Ui>New</Ui>.</>,
-        <>Fill in <b>Site & panel</b>: company, branch code, location, panel board, date/time, MCB capacity, main voltage and wire size.</>,
-        <>Under <b>Power system configuration</b>, choose the <b>system</b> and enter the voltages it asks for. Per-line voltages are optional; when left blank, the main V(L-L) or V(L-N) is used.</>,
+        <>Fill in <b>Site & Panel Nameplate</b>: company, branch code, location, panel board, date/time, MCB capacity, main voltage and wire size.</>,
+        <>Under <b>Power system configuration & Main Voltage</b>, choose the <b>system</b> and enter the voltages it asks for. Per-line voltages are optional; when left blank, the main V(L-L) or V(L-N) is used.</>,
         <>Add each <b>circuit load</b>: a name (e.g. <i>#1</i> or <i>Lighting</i>), the current in amps, and its phase. Click <Ui>Add</Ui>.</>,
         <>Watch the <b>Live summary</b>: phase bars, total load, average, maximum imbalance and kVA.</>,
         <>Click <Ui>Save record</Ui> and give it a file name (default <i>LB_YYYY-MM-DD</i>).</>,
