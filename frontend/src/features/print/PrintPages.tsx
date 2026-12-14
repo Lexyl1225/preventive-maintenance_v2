@@ -462,7 +462,22 @@ export function StoreListPrint() {
 export function MaintenancePrint() {
   const [sp] = useSearchParams();
   const query = Object.fromEntries(sp.entries());
-  const q = useQuery({ queryKey: ["maintenance", "print", query], queryFn: () => api.get<Page<MaintenanceRecord>>("/maintenance", { ...query, pageSize: 500 }) });
+  // The API caps pageSize at 500, so walk every page: a year of records easily exceeds one page.
+  const q = useQuery({
+    queryKey: ["maintenance", "print", query],
+    queryFn: async () => {
+      const pageSize = 500;
+      const items: MaintenanceRecord[] = [];
+      let total = 0;
+      for (let page = 1; ; page++) {
+        const res = await api.get<Page<MaintenanceRecord>>("/maintenance", { ...query, page, pageSize });
+        items.push(...res.items);
+        total = res.total;
+        if (res.items.length < pageSize || items.length >= total) break;
+      }
+      return { items, total };
+    },
+  });
   if (q.isLoading) return <PageLoader />;
   const items = q.data?.items ?? [];
   const period = query.dateFrom || query.dateTo ? `${fmtDate(query.dateFrom)} – ${fmtDate(query.dateTo)}` : "All dates";
