@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ClipboardCheck, FileText, Package, Minus, PenLine, Plus, Printer, RotateCcw, Save } from "lucide-react";
+import { Archive, ClipboardCheck, Eye, FileText, Package, Minus, Pencil, PenLine, Plus, Printer, RotateCcw, Save } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import { PageLoader } from "@/components/graphics/Gear";
@@ -86,6 +86,10 @@ export function ChecklistEditor() {
   const { id } = useParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // ?mode=view opens a saved record read-only (the list's View action); Edit drops the param.
+  const viewOnly = !isNew && searchParams.get("mode") === "view";
+  const [redirecting, setRedirecting] = useState(false);
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const { confirm } = useDialogs();
@@ -141,8 +145,14 @@ export function ChecklistEditor() {
         return;
       }
       if (bomError) toast.error(`Checklist saved, but the Bill of Materials wasn't created: ${errorMessage(bomError)}`, { description: "Open the checklist and use Create Bill of Materials." });
-      else toast.success("Checklist saved");
-      if (isNew) navigate(`/checklists/${rec.id}`, { replace: true });
+      if (isNew) {
+        toast.success("Record created successfully", { toasterId: "center", description: rec.refNumber ?? undefined, duration: 2500 });
+        setRedirecting(true);
+        // Let the confirmation register before returning to the list.
+        window.setTimeout(() => navigate("/checklists", { replace: true }), 1200);
+        return;
+      }
+      if (!bomError) toast.success("Checklist saved");
       setForm(fromRecord(rec));
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -150,6 +160,7 @@ export function ChecklistEditor() {
 
   const rec = existing.data;
   const archived = !isNew && !!rec?.archivedAt;
+  const locked = archived || viewOnly || redirecting;
   const unarchive = useUnarchive("/checklists", Number(id));
   const print = () => navigate(`/print/checklists/${isNew ? "draft" : id}`, { state: { draft: form } });
 
@@ -159,14 +170,18 @@ export function ChecklistEditor() {
     <div>
       <EditorHeader back="/checklists" backLabel="Back to checklists" icon={<ClipboardCheck className="h-5 w-5" />}
         title={isNew ? "New PM checklist" : `${form.branchName || "Checklist"}`} subtitle={form.refNumber}
-        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge> : undefined}
-        actions={archived ? <>
+        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge>
+          : viewOnly ? <Badge tone="info"><Eye className="h-3 w-3" /> View only</Badge> : undefined}
+        actions={viewOnly && !archived ? <>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
+          <Button icon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`/checklists/${id}`, { replace: true })}>Edit</Button>
+        </> : archived ? <>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
           {isAdmin && <Button variant="secondary" onClick={unarchive}>Unarchive</Button>}
         </> : <>
           <Button variant="ghost" icon={<RotateCcw className="h-4 w-4" />} onClick={async () => { if (await confirm({ title: "Reset the checklist?", confirmLabel: "Reset", danger: true })) setForm(emptyForm()); }}>Reset</Button>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
-          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate()}>{isNew ? "Save checklist" : "Save changes"}</Button>
+          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending || redirecting} onClick={() => save.mutate()}>{isNew ? "Save checklist" : "Save changes"}</Button>
         </>} />
 
       {archived && rec?.archivedAt && (
@@ -174,7 +189,7 @@ export function ChecklistEditor() {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
-        <Locked locked={archived} className="space-y-6">
+        <Locked locked={locked} className="space-y-6">
           <Section title="Branch information" icon={<FileText className="h-4 w-4" />}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Branch name" required>
@@ -284,7 +299,7 @@ export function ChecklistEditor() {
                 <Button className="mt-4 w-full" icon={<Package className="h-4 w-4" />} onClick={() => navigate(`/checklists/${id}/bom`)}>Open Bill of Materials</Button>
               </>) : (<>
                 <p className="text-sm text-muted">{stats.notOk} item(s) are NOT OK. Raise a Bill of Materials for the replacement parts.</p>
-                {!archived && <Button className="mt-4 w-full" icon={<Package className="h-4 w-4" />} onClick={() => navigate(`/checklists/${id}/bom`)}>Create Bill of Materials</Button>}
+                {!locked && <Button className="mt-4 w-full" icon={<Package className="h-4 w-4" />} onClick={() => navigate(`/checklists/${id}/bom`)}>Create Bill of Materials</Button>}
               </>)}
             </Section>
           )}

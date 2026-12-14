@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertCircle, Check, ClipboardCheck, Clock, FileCheck2, FileText, Gauge, History,
-  PenLine, PenTool, Plus, Printer, RotateCcw, Save, ShieldCheck, Trash2, Users, Wrench, Zap,
+  AlertCircle, Check, ClipboardCheck, Clock, Eye, FileCheck2, FileText, Gauge, History,
+  Pencil, PenLine, PenTool, Plus, Printer, RotateCcw, Save, ShieldCheck, Trash2, Users, Wrench, Zap,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import { PageLoader } from "@/components/graphics/Gear";
@@ -121,6 +121,10 @@ export function ServiceReportEditor() {
   const { id } = useParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // ?mode=view opens a saved report read-only (the list's View action); Edit drops the param.
+  const viewOnly = !isNew && searchParams.get("mode") === "view";
+  const [redirecting, setRedirecting] = useState(false);
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const { confirm } = useDialogs();
@@ -191,6 +195,7 @@ export function ServiceReportEditor() {
 
   const rec = existing.data;
   const inTrash = !isNew && !!rec?.deletedAt;
+  const readOnly = inTrash || viewOnly;
 
   // ── Updaters ──
   const setField = <K extends keyof ServiceReportForm>(k: K, v: ServiceReportForm[K]) =>
@@ -397,11 +402,15 @@ export function ServiceReportEditor() {
     },
     onSuccess: (saved) => {
       refreshLists();
-      toast.success(isNew ? "Service Report saved" : "Service Report updated");
       if (isNew) {
         clearDraft();
-        navigate(`/service-reports/${saved.id}`, { replace: true });
+        toast.success("Service report record created successfully", { toasterId: "center", description: saved.reportNumber, duration: 2500 });
+        setRedirecting(true);
+        // Let the confirmation register before returning to the list.
+        window.setTimeout(() => navigate("/service-reports", { replace: true }), 1200);
+        return;
       }
+      toast.success("Service Report updated");
       setForm(fromServiceReportRecord(saved));
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -463,12 +472,19 @@ export function ServiceReportEditor() {
             <Badge tone="info">Draft autosaved</Badge>
           ) : inTrash ? (
             <Badge tone="danger"><Trash2 className="h-3 w-3" /> In Trash</Badge>
+          ) : viewOnly ? (
+            <Badge tone="info"><Eye className="h-3 w-3" /> View only</Badge>
           ) : (
             <Badge tone="ok" dot>Saved</Badge>
           )
         }
         actions={
-          inTrash ? (
+          viewOnly && !inTrash ? (
+            <>
+              <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
+              <Button icon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`/service-reports/${id}`, { replace: true })}>Edit</Button>
+            </>
+          ) : inTrash ? (
             <>
               <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
               {isAdmin && (
@@ -514,7 +530,7 @@ export function ServiceReportEditor() {
                 </Button>
               )}
               <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
-              <Button icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate()}>
+              <Button icon={<Save className="h-4 w-4" />} loading={save.isPending || redirecting} onClick={() => save.mutate()}>
                 {isNew ? "Save report" : "Save changes"}
               </Button>
             </>
@@ -542,7 +558,7 @@ export function ServiceReportEditor() {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[1fr_310px]">
-        <Locked locked={inTrash} className="space-y-6">
+        <Locked locked={readOnly || redirecting} className="space-y-6">
           {/* Report & Site Information */}
           <Section title="Report & Site Information" icon={<FileCheck2 className="h-4 w-4" />}>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1380,7 +1396,7 @@ export function ServiceReportEditor() {
               </div>
             </div>
 
-            {counts.totalServices === 0 && (
+            {counts.totalServices === 0 && !readOnly && (
               <div className="mt-4 flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-xs text-warn">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 Select at least one service in Section A or Section B before saving.
@@ -1391,8 +1407,8 @@ export function ServiceReportEditor() {
               <Button variant="secondary" className="w-full" icon={<Printer className="h-4 w-4" />} onClick={print}>
                 Preview &amp; Print A4
               </Button>
-              {!inTrash && (
-                <Button className="w-full" icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate()}>
+              {!readOnly && (
+                <Button className="w-full" icon={<Save className="h-4 w-4" />} loading={save.isPending || redirecting} onClick={() => save.mutate()}>
                   {isNew ? "Save report" : "Save changes"}
                 </Button>
               )}

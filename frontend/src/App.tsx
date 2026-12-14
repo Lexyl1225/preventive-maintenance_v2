@@ -110,6 +110,9 @@ export function App() {
       <MotionConfig reducedMotion="user">
         <RouterProvider router={router} />
         <Toaster position="top-right" richColors closeButton toastOptions={{ style: { borderRadius: 14 } }} />
+        {/* Centred confirmations for milestone moments (toast.success(..., { toasterId: "center" })). */}
+        <Toaster id="center" position="top-center" offset={{ top: "42vh" }} mobileOffset={{ top: "42vh" }} richColors
+          toastOptions={{ style: { borderRadius: 14 } }} />
       </MotionConfig>
     </QueryClientProvider>
   );

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, CheckCircle2, Download, FileText, PenLine, Plus, Printer, RotateCcw, Save, Trash2, XCircle, Zap } from "lucide-react";
+import { Archive, CheckCircle2, Download, Eye, FileText, Pencil, PenLine, Plus, Printer, RotateCcw, Save, Trash2, XCircle, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import { PageLoader } from "@/components/graphics/Gear";
@@ -52,6 +52,10 @@ export function MeggerEditor() {
   const { id } = useParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // ?mode=view opens a saved record read-only (the list's View action); Edit drops the param.
+  const viewOnly = !isNew && searchParams.get("mode") === "view";
+  const [redirecting, setRedirecting] = useState(false);
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
   const { prompt, confirm } = useDialogs();
@@ -96,8 +100,15 @@ export function MeggerEditor() {
     onSuccess: (rec) => {
       qc.invalidateQueries({ queryKey: ["/megger-tests"] });
       qc.invalidateQueries({ queryKey: ["stats"] });
+      if (isNew) {
+        clearDraft();
+        toast.success("Record created successfully", { toasterId: "center", description: rec.fileName ?? undefined, duration: 2500 });
+        setRedirecting(true);
+        // Let the confirmation register before returning to the list.
+        window.setTimeout(() => navigate("/megger", { replace: true }), 1200);
+        return;
+      }
       toast.success(`Saved "${rec.fileName}"`);
-      if (isNew) { clearDraft(); navigate(`/megger/${rec.id}`, { replace: true }); }
       setForm(fromRecord(rec));
     },
     onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(errorMessage(e)); },
@@ -112,6 +123,7 @@ export function MeggerEditor() {
 
   const rec = existing.data;
   const archived = !isNew && !!rec?.archivedAt;
+  const locked = archived || viewOnly || redirecting;
   const unarchive = useUnarchive("/megger-tests", Number(id));
   const print = () => navigate(`/print/megger/${isNew ? "draft" : id}`, { state: { draft: meggerPayload(form) } });
 
@@ -121,8 +133,13 @@ export function MeggerEditor() {
     <div>
       <EditorHeader back="/megger" backLabel="Back to megger tests" icon={<Zap className="h-5 w-5" />}
         title={isNew ? "New insulation resistance test" : form.fileName || "Megger test"} subtitle={form.referenceNo}
-        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge> : undefined}
-        actions={archived ? <>
+        badge={isNew ? <Badge tone="info">Draft autosaved</Badge> : archived ? <Badge tone="neutral"><Archive className="h-3 w-3" /> Archived</Badge>
+          : viewOnly ? <Badge tone="info"><Eye className="h-3 w-3" /> View only</Badge> : undefined}
+        actions={viewOnly && !archived ? <>
+          <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={downloadCsv}>CSV</Button>
+          <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
+          <Button icon={<Pencil className="h-4 w-4" />} onClick={() => navigate(`/megger/${id}`, { replace: true })}>Edit</Button>
+        </> : archived ? <>
           <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={downloadCsv}>CSV</Button>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
           {isAdmin && <Button variant="secondary" onClick={unarchive}>Unarchive</Button>}
@@ -131,14 +148,14 @@ export function MeggerEditor() {
           <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={downloadCsv}>CSV</Button>
           <Button variant="secondary" icon={<Printer className="h-4 w-4" />} onClick={print}>Print</Button>
           {!isNew && <Button variant="secondary" onClick={() => save.mutate(true)}>Save as new</Button>}
-          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending} onClick={() => save.mutate(false)}>{isNew ? "Save test" : "Save changes"}</Button>
+          <Button icon={<Save className="h-4 w-4" />} loading={save.isPending || redirecting} onClick={() => save.mutate(false)}>{isNew ? "Save test" : "Save changes"}</Button>
         </>} />
 
       {archived && rec?.archivedAt && (
         <ArchivedNotice archivedAt={rec.archivedAt} archivedByName={rec.archivedByName} archiveReason={rec.archiveReason} canUnarchive={isAdmin} />
       )}
 
-      <Locked locked={archived} className="space-y-6">
+      <Locked locked={locked} className="space-y-6">
         <Section title="Test details" icon={<FileText className="h-4 w-4" />}>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Company"><Input value={form.company} onChange={set("company")} /></Field>

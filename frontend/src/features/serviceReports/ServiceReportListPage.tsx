@@ -297,6 +297,10 @@ export function ServiceReportListPage() {
                           </>
                         ) : (
                           <>
+                            <Button size="icon" variant="ghost" title="View" aria-label={`View ${r.reportNumber}`}
+                              onClick={() => navigate(`/service-reports/${r.id}?mode=view`)}>
+                              <Eye className="h-4 w-4" />
+                            </Button>
                             <Button size="icon" variant="ghost" title="Edit" onClick={() => navigate(`/service-reports/${r.id}`)}>
                               <Pencil className="h-4 w-4" />
                             </Button>

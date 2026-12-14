@@ -1,6 +1,6 @@
-import { ClipboardCheck, Gauge, Lock, Share2, Store, Zap } from "lucide-react";
+import { ClipboardCheck, Eye, Gauge, Lock, Share2, Store, Zap } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
 import { Button } from "@/components/ui/Button";
 import { ChecklistBoard, Meter } from "@/components/graphics/Illustrations";
@@ -13,6 +13,16 @@ import { DocumentList, type Column } from "./DocumentList";
 
 const label = (opts: ReadonlyArray<{ value: string; label: string }>, v: string | null) => opts.find((o) => o.value === v)?.label ?? "—";
 
+/** Row action that opens a record read-only (the editor's ?mode=view). Matches the list's ghost icon buttons. */
+function ViewButton({ to, name }: { to: string; name: string }) {
+  const navigate = useNavigate();
+  return (
+    <Button size="icon" variant="ghost" title="View" aria-label={`View ${name}`} onClick={() => navigate(`${to}?mode=view`)}>
+      <Eye className="h-4 w-4" />
+    </Button>
+  );
+}
+
 export function LoadBalancingList() {
   return (
     <DocumentList<LoadBalancingSummary>
@@ -20,6 +30,7 @@ export function LoadBalancingList() {
       endpoint="/load-balancing" basePath="/load-balancing" searchPlaceholder="File name, ref ID, branch, company, panel…"
       emptyTitle="No load balancing records" emptyMessage="Measure each branch circuit and let the tool balance the phases for you."
       art={<Meter className="h-24 w-32" label="kVA" />} nameOf={(r) => r.fileName ?? `#${r.id}`}
+      rowActions={(r) => <ViewButton to={`/load-balancing/${r.id}`} name={r.fileName ?? `record #${r.id}`} />}
       archive={{ noun: "load balancing records", dateVerb: "tested", leaves: "Leaves the active list and the dashboard's load balancing total." }} archiveFolders
       columns={[
         { header: "File", cell: (r) => <div><div className="font-medium text-ink">{r.fileName ?? "—"}</div><div className="text-xs text-muted">{r.refId}</div></div> },
@@ -38,6 +49,7 @@ export function MeggerList() {
   return (
     <DocumentList<MeggerSummary>
       title="Megger / Insulation Tests" subtitle="Insulation resistance test results by panel and branch circuit." icon={<Zap className="h-6 w-6" />}
+      rowActions={(r) => <ViewButton to={`/megger/${r.id}`} name={r.fileName ?? `test #${r.id}`} />}
       endpoint="/megger-tests" basePath="/megger" searchPlaceholder="File name, company, location, reference…"
       emptyTitle="No megger tests yet" emptyMessage="Record IR readings in MΩ — failed circuits are flagged automatically." nameOf={(r) => r.fileName ?? `#${r.id}`}
       archive={{ noun: "megger tests", dateVerb: "tested", leaves: "Leaves the active list and the dashboard's megger test total." }} archiveFolders
@@ -58,6 +70,7 @@ export function ChecklistList() {
   return (
     <DocumentList<ChecklistSummary>
       title="PM Checklists" subtitle="Branch preventive maintenance checklists." icon={<ClipboardCheck className="h-6 w-6" />}
+      rowActions={(r) => <ViewButton to={`/checklists/${r.id}`} name={r.refNumber ?? `checklist #${r.id}`} />}
       endpoint="/checklists" basePath="/checklists" searchPlaceholder="Branch, code, location, reference…"
       emptyTitle="No checklists yet" emptyMessage="Walk through panel boards, lighting, outlets, AC, FDAS and CCTV in one form."
       art={<ChecklistBoard className="h-28 w-24" />} nameOf={(r) => r.refNumber ?? r.branchName ?? `#${r.id}`}
