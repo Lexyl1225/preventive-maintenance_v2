@@ -38,4 +38,3 @@ cloudflare-epm-tunnel/credentials.json
 
 # docker build and compose backup
 docker-compose.yml.bak
-docker-build-image/

@@ -1,0 +1,82 @@
+# EPM System — build, push and run the Docker Hub images.
+#
+# Settings come from docker-build-image/.env (next to this file):
+#   DOCKERHUB_USERNAME=yourhubname   # required: the Docker Hub account/org the images go to
+#   IMAGE_TAG=1.0.0                  # optional, defaults to "latest"
+#   ...plus the app settings from ../.env.example when you also run the stack here.
+#
+# Build and push (on your dev machine, from the repo root):
+#   docker login
+#   docker compose -f docker-build-image/docker-compose.yml build backend web
+#   docker compose -f docker-build-image/docker-compose.yml push backend web
+#   (push only backend and web: "db" is the official mysql image and is not yours to push)
+#
+# Run on a server from the pushed images (no source code needed, only this file + .env):
+#   docker compose pull
+#   docker compose up -d
+#   docker compose exec backend python -m app.cli create-admin --email you@example.com --name "You"
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+      MYSQL_DATABASE: ${DB_NAME:-pm_db1}
+      MYSQL_USER: ${DB_USER:-pm_user}
+      MYSQL_PASSWORD: ${DB_PASS:-}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in docker-build-image/.env}/epm-v2-backend:${IMAGE_TAG:-latest}
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+      platforms: ["linux/amd64"]
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DB_HOST: db
+      DB_PORT: "3306"
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - ./uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    # nginx serving the built React app and proxying /api to "backend:8000",
+    # so the service names "backend" and "web" must stay as they are.
+    image: ${DOCKERHUB_USERNAME:?set DOCKERHUB_USERNAME in docker-build-image/.env}/epm-v2-web:${IMAGE_TAG:-latest}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      platforms: ["linux/amd64"]
+    restart: unless-stopped
+    # Reached through the Cloudflare Tunnel (cloudflare-epm-tunnel/ proxies to web:80).
+    # For direct LAN access instead, use:
+    # ports:
+    #   - "${HTTP_PORT:-8080}:80"
+    expose:
+      - "80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
